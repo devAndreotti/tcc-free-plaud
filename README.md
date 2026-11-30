@@ -25,11 +25,15 @@
 
 ![Banner do Escólio](./Banner.png)
 
+<p align="center">
+  <a href="#-visão-geral">Visão geral</a> · <a href="#-demo">Demo</a> · <a href="#-fluxo">Fluxo</a> · <a href="#️-configuração">Configuração</a> · <a href="#-uso">Uso</a> · <a href="#️-estrutura-do-projeto">Estrutura do projeto</a>
+</p>
+
 > Antes chamado **free-plaud**. O nome mudou, o objetivo continua o mesmo: guardar o que você aprendeu sem depender de disciplina manual para organizar.
 
 ---
 
-## Visão geral
+## 🔎 Visão geral
 
 **Escólio** pega o material que você já produz e o transforma em notas que você consegue consultar depois.
 
@@ -44,12 +48,18 @@ O foco é a rastreabilidade: cada resposta aponta para o trecho da nota que a su
 
 ### O que mais tem na interface
 
-- **Vaults separadas:** cada vault responde só com as notas dela
-- **Grafo** por pastas e links: arraste um nó e os vizinhos acompanham. Em **Todas as vaults**, o Escólio fica no centro, com tela cheia, busca, zoom e arrasto
-- **Benchmark:** roda em segundo plano com progresso e cancelar. Traz prévia da suíte, conclusão, "Por que errou", mapa das perguntas, modo apresentação, histórico de rodadas e "Copiar tabela para o TCC"
-- **Exportação** da conversa em Markdown, TXT, HTML, JSON e PDF (pela impressão do sistema)
+| | |
+|---|---|
+| 🗃️ **Vaults separadas** | cada vault responde só com as notas dela |
+| 🕸️ **Grafo** | por pastas e links: arraste um nó e os vizinhos acompanham. Em **Todas as vaults**, o Escólio fica no centro, com tela cheia, busca, zoom e arrasto |
+| 📊 **Benchmark** | roda em segundo plano com progresso e cancelar. Traz prévia da suíte, conclusão, "Por que errou", mapa das perguntas, modo apresentação, histórico de rodadas e "Copiar tabela para o TCC" |
+| 📤 **Exportação** | da conversa em Markdown, TXT, HTML, JSON e PDF (pela impressão do sistema) |
 
 ### O que foi medido
+
+<p align="center">
+  <img src="./docs/assets/readme/numeros.png" alt="Lote cego, 76 perguntas sobre 10 notas: Recall@3 94,6%, MRR 0,811, decisões certas 71% com IA e 51% sem IA" width="100%" />
+</p>
 
 O lote cego tem 76 perguntas sobre 10 notas, 37 com resposta e 39 sem. Ele foi congelado antes de medir, e os números vêm de duas medições independentes. **As perguntas foram escritas por um agente de IA e ainda não foram revisadas pelos autores.**
 
@@ -65,7 +75,7 @@ O lote cego tem 76 perguntas sobre 10 notas, 37 com resposta e 39 sem. Ele foi c
 
 ---
 
-## Demo
+## 🎬 Demo
 
 <p align="center">
   <img src="./photo.png" alt="Tela de perguntas do Escólio com uma resposta da IA local e duas fontes" width="92%" /><br />
@@ -109,7 +119,7 @@ Ao fechar todas as abas, [a tela vazia](./docs/assets/readme/sem-chats.png) ofer
 
 ---
 
-## Fluxo
+## 🔀 Fluxo
 
 ```mermaid
 flowchart LR
@@ -137,7 +147,7 @@ flowchart LR
 
 ---
 
-## Para quem é
+## 👥 Para quem é
 
 - Estudantes que acumulam aulas, PDFs e anotações e querem achar o que já estudaram
 - Profissionais que registram reuniões e atas e precisam consultar decisões antigas
@@ -146,7 +156,7 @@ flowchart LR
 
 ---
 
-## Stack
+## 🧰 Stack
 
 - **Python 3.12 + uv** para o backend e o gerenciamento de dependências
 - **Typer** para a CLI e **Textual** para a interface de terminal (TUI)
@@ -162,7 +172,7 @@ flowchart LR
 
 ---
 
-## Pré-requisitos
+## 📋 Pré-requisitos
 
 *   [x] **Windows 10/11 com PowerShell** - o launcher `es.ps1` é o caminho principal (há `es` para Linux, macOS e WSL)
 *   [x] **Python 3.12** e **[uv](https://docs.astral.sh/uv/)** - gerenciam o ambiente do backend
@@ -173,7 +183,7 @@ flowchart LR
 
 ---
 
-## Configuração
+## ⚙️ Configuração
 
 ### 1. Dependências
 
@@ -237,7 +247,7 @@ Crie `pipeline/.env` (ele já está fora do Git) só se quiser fixar a configura
 
 ---
 
-## Uso
+## 🚀 Uso
 
 ### Fluxo diário
 
@@ -291,7 +301,7 @@ O comando gera `UI/dist/AssistenteIA` e o pacote `AssistenteIA-windows-x64.zip` 
 
 ---
 
-## Estrutura do projeto
+## 🗂️ Estrutura do projeto
 
 ```text
 tcc-free-plaud/
@@ -323,7 +333,7 @@ tcc-free-plaud/
 
 ---
 
-## Contribuindo
+## 🤝 Contribuindo
 
 Contribuições são bem-vindas!
 
@@ -348,7 +358,7 @@ A esteira do PR roda Security audit, Lint, Tests & ratchet e Build & smoke, alé
 
 ---
 
-## Licença
+## 📄 Licença
 
 Este projeto está sob a licença **MIT**. Veja o arquivo [LICENSE](./LICENSE) para detalhes.
 
