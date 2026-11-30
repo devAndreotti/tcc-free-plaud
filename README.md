@@ -1,4 +1,4 @@
-# 🧠 Escólio
+# 📝 Escólio
 
 <p align="center">
   <img alt="GitHub top language" src="https://img.shields.io/github/languages/top/devAndreotti/tcc-free-plaud?style=flat-square&labelColor=111827&color=22c55e">
@@ -123,16 +123,16 @@ flowchart LR
     G --> H["Resposta com as fontes"]
     G --> I["Recusa, sem evidência suficiente"]
 
-    style A fill:#450a0a,color:#fff,stroke:#7f1d1d
-    style B fill:#7f1d1d,color:#fff,stroke:#7f1d1d
-    style C fill:#b91c1c,color:#fff,stroke:#7f1d1d
-    style D fill:#dc2626,color:#fff,stroke:#b91c1c
-    style E fill:#dc2626,color:#fff,stroke:#b91c1c
-    style F fill:#dc2626,color:#fff,stroke:#b91c1c
-    style G fill:#f97316,color:#111827,stroke:#ea580c
-    style H fill:#f59e0b,color:#111827,stroke:#d97706
-    style I fill:#f59e0b,color:#111827,stroke:#d97706
-    linkStyle default stroke:#7f1d1d,stroke-width:2px
+    style A fill:#1b1535,color:#fff,stroke:#4a3f86
+    style B fill:#2c1d7a,color:#fff,stroke:#4a3f86
+    style C fill:#4a3f86,color:#fff,stroke:#2c1d7a
+    style D fill:#5a41cf,color:#fff,stroke:#4a3f86
+    style E fill:#5a41cf,color:#fff,stroke:#4a3f86
+    style F fill:#5a41cf,color:#fff,stroke:#4a3f86
+    style G fill:#8b74f0,color:#111827,stroke:#6d54e0
+    style H fill:#cbbfff,color:#111827,stroke:#a590f6
+    style I fill:#cbbfff,color:#111827,stroke:#a590f6
+    linkStyle default stroke:#6d54e0,stroke-width:2px
 ```
 
 ---
