@@ -161,6 +161,13 @@ def describe_embedding_config(model_name: str, *, device: EmbeddingDevice = 'cpu
     raise ValueError(f'Embedding model nao suportado: {model_name}')
 
 
+def stored_embedding_model_name(model_name: str) -> str:
+    """Nome que a indexação grava no metadado do vetor (`Embedder.model_name`), sem o prefixo da configuração."""
+    if model_name.startswith('sentence-transformer:'):
+        return model_name.split(':', 1)[1].strip()
+    return model_name
+
+
 def get_embedder(model_name: str, *, device: EmbeddingDevice = 'cpu') -> Embedder:
     """Resolve o adaptador de embeddings configurado para o backend."""
     validate_runtime_embedding_model(model_name)

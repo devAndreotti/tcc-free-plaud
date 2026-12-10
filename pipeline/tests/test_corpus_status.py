@@ -158,3 +158,30 @@ def test_corpus_status_reports_embedding_model_mismatch(tmp_path: Path) -> None:
     assert status.status == 'inconsistent'
     assert status.embedding_model_mismatch_count == indexed.chunks_indexed
     assert status.embedding_model_mismatch_chunk_ids
+
+
+class PrefixlessEmbedder(FakeEmbedder):
+    """Como o SentenceTransformerEmbedder: grava o nome do modelo sem o prefixo da configuração."""
+
+    model_name = 'org/modelo-pt'
+
+
+def test_regressao_status_limpo_com_modelo_sentence_transformer(tmp_path: Path) -> None:
+    # O índice grava `org/modelo-pt`; a configuração diz `sentence-transformer:org/modelo-pt`. Antes, todo vetor
+    # contava como de outro modelo e o corpus saudável aparecia como inconsistente.
+    settings = _settings(tmp_path).model_copy(update={'embedding_model': 'sentence-transformer:org/modelo-pt'})
+    connection = init_sqlite(settings.sqlite_path)
+    vector_store = LocalVectorStore(settings.vector_store_dir, collection_name=settings.vector_collection_name)
+    source = tmp_path / 'broker.md'
+    source.write_text('# Broker\n\nO broker usa Kafka com retenção de sete dias e três réplicas.', encoding='utf-8')
+    index_corpus_file(source, settings=settings, connection=connection, vector_store=vector_store, embedder=PrefixlessEmbedder())
+
+    status = get_corpus_status(settings=settings, connection=connection, vector_store=vector_store)
+    assert status.status == 'clean'
+    assert status.embedding_model_mismatch_count == 0
+
+    outro = settings.model_copy(update={'embedding_model': 'sentence-transformer:org/outro-modelo'})
+    trocado = get_corpus_status(settings=outro, connection=connection, vector_store=vector_store)
+    assert trocado.status == 'inconsistent'
+    assert trocado.embedding_model_mismatch_count == status.vector_chunks_count
+    connection.close()
