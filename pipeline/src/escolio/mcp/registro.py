@@ -91,6 +91,8 @@ def resumo(caminho: Path) -> dict:
         'leituras': sum(1 for e in eventos if e.get('tipo') == 'leitura'),
         'avaliadas': len(avaliacoes),
         'por_resultado': contagem,
+        # Taxa honesta: toda busca que existia resposta conta, inclusive "errado" sem dizer qual era a certa.
+        'taxa_certo': round(contagem['certo'] / respondiveis, 3) if (respondiveis := len(avaliacoes) - contagem['nao_existe']) else None,
         'com_gabarito': com_gabarito,
         'acerto_top1': round(acerto_1 / com_gabarito, 3) if com_gabarito else None,
         'acerto_devolvidos': round(acerto_n / com_gabarito, 3) if com_gabarito else None,

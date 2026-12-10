@@ -168,11 +168,13 @@ def test_dataset_e_resumo_a_partir_do_uso(tmp_path: Path) -> None:
     assert numeros['leituras'] == 1
     assert numeros['avaliadas'] == 6
     assert numeros['por_resultado'] == {'certo': 3, 'parcial': 1, 'errado': 1, 'nao_existe': 1}
+    assert numeros['taxa_certo'] == 0.6  # 3 certo de 5 com resposta (o nao_existe fica fora)
     assert numeros['com_gabarito'] == 2
     assert numeros['acerto_top1'] == 0.5
     assert numeros['acerto_devolvidos'] == 1.0
     vazio = registro.resumo(tmp_path / 'nada.jsonl')
     assert vazio['acerto_top1'] is None
+    assert vazio['taxa_certo'] is None
     assert vazio['acerto_devolvidos'] is None
 
 

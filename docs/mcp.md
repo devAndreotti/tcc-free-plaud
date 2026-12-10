@@ -14,7 +14,7 @@
 
 Cada busca, leitura e avaliação vira uma linha em `<data_dir>/mcp/uso.jsonl` (ou em `ESCOLIO_MCP_REGISTRO`).
 
-- `escolio mcp resumo` mostra quantas buscas houve e quantas foram avaliadas. Também mostra se a nota certa veio em 1º lugar (`acerto_top1`) ou entre os devolvidos (`acerto_devolvidos`).
+- `escolio mcp resumo` mostra quantas buscas houve e quantas foram avaliadas, e a `taxa_certo`: as `certo` entre as buscas que tinham resposta. Nas avaliações que dizem a nota certa, mostra também se ela veio em 1º lugar (`acerto_top1`) ou entre as devolvidas (`acerto_devolvidos`).
 - `escolio mcp dataset -o data/datasets/uso_real/perguntas.json` exporta as buscas avaliadas no formato do benchmark. Saem perguntas reais com a nota certa e as negativas (`nao_existe`). Esse arquivo entra no `escolio benchmark compare` como qualquer outro dataset: perguntas de quem usa, não sintéticas.
 
 Uma avaliação `errado` sem `note_id_certo` não vira gabarito, porque não diz qual era a certa. A última avaliação de uma busca é a que vale.
@@ -56,6 +56,16 @@ claude mcp add --scope user ma-docs \
 ```
 
 Use o mesmo modelo de embedding da indexação. O modelo carrega na primeira busca (uns 20 s em CPU); as seguintes levam de 0,2 a 0,6 s.
+
+## Primeiro teste com os documentos do memory-apartment (10/12/2026)
+
+- **Corpus:** a vista tem 231 arquivos (os `docs/` e 72 das 180 pastas de `specs/`). A indexação inicial levou 411 s em CPU; a GTX 1060 não serve, porque o torch cu130 não tem kernel para sm_61.
+- **Pelo protocolo MCP:** 10 perguntas reais, escritas com outras palavras, cada uma com o conjunto de arquivos que a responde. O certo veio em 1º em 5 e entre os 5 primeiros em 6. A busca leva uns 100 ms depois que o modelo carrega.
+- **Os erros são de vocabulário:** "iluminação global" não acha "VoxelGI", e as duas pastas 090 se confundem.
+- **Estratégias:** híbrida 5/10 em 1º, lexical 6/10, vetorial 4/10. Com 10 perguntas, é empate.
+- **Perguntas sem resposta no corpus** devolvem trechos com score igual ao das certas. Por isso a abstenção fica com o agente.
+
+O ajuste (modelo de embedding, reranker, pesos do RRF) espera o dataset do uso real.
 
 ## Próximos passos (fora deste PR)
 
