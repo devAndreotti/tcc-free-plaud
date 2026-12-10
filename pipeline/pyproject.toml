@@ -31,6 +31,10 @@ audio = [
 desktop = [
   "pywebview>=5.0",
 ]
+# Servidor MCP (escolio mcp serve): o corpus como ferramenta de busca para agentes.
+mcp = [
+  "mcp>=2.3,<3",
+]
 # torch vem pelo sentence-transformers; estes extras só escolhem o build.
 # cpu: CI e máquinas sem GPU NVIDIA. gpu-cu128: CUDA 12.8 (vários GB a mais).
 cpu = [
@@ -44,6 +48,7 @@ gpu-cu128 = [
 
 [dependency-groups]
 dev = [
+  "mcp>=2.3,<3",
   "pyinstaller>=6.22.2",
   "pytest>=8.3.0",
   "pytest-cov>=5.0.0",

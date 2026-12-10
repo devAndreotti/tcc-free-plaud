@@ -1,0 +1,63 @@
+# Servidor MCP: o corpus como ferramenta de busca para agentes
+
+`escolio mcp serve` expõe o corpus para agentes (Claude Code, Codex e outros clientes MCP) em stdio. Ele só recupera: quem lê os trechos, responde e se abstém é o agente que chamou. Não há LLM próprio nem resposta gerada. O `ask` extrativo se abstém mal nas perguntas "quase certas": nas 30 negativas do multi-trecho, respondeu 14. Um agente que lê os trechos percebe que o fato pedido não está lá.
+
+## Ferramentas
+
+| Ferramenta | Para quê |
+|---|---|
+| `buscar_trechos(consulta, top_k=6, pasta=None)` | Busca híbrida (BM25 + vetor, RRF; reranker se `ESCOLIO_RERANK_MODEL` estiver definido). Devolve `busca_id` e os trechos com caminho relativo ao repositório, offsets e score. `pasta` restringe a uma subpasta. |
+| `ler_nota(note_id, char_start=0, char_end=None, busca_id=None)` | Texto da nota, inteiro ou de um intervalo (até 20 mil caracteres por chamada), para ampliar o contexto de um trecho. |
+| `avaliar_busca(busca_id, resultado, note_id_certo=None, trecho_certo=None, comentario=None)` | O agente diz se a busca serviu: `certo`, `parcial`, `errado` ou `nao_existe`. |
+
+## Medir com o uso real
+
+Cada busca, leitura e avaliação vira uma linha em `<data_dir>/mcp/uso.jsonl` (ou em `ESCOLIO_MCP_REGISTRO`).
+
+- `escolio mcp resumo` mostra quantas buscas houve e quantas foram avaliadas. Também mostra se a nota certa veio em 1º lugar (`acerto_top1`) ou entre os devolvidos (`acerto_devolvidos`).
+- `escolio mcp dataset -o data/datasets/uso_real/perguntas.json` exporta as buscas avaliadas no formato do benchmark. Saem perguntas reais com a nota certa e as negativas (`nao_existe`). Esse arquivo entra no `escolio benchmark compare` como qualquer outro dataset: perguntas de quem usa, não sintéticas.
+
+Uma avaliação `errado` sem `note_id_certo` não vira gabarito, porque não diz qual era a certa. A última avaliação de uma busca é a que vale.
+
+## Indexar só o que está vivo
+
+Indexar um repositório inteiro põe spec velha no índice. Isso é pior que não ter a spec: o agente acha o texto, confia nele e age sobre algo que já mudou. `escolio mcp selecionar` monta uma **vista** do repositório com o que vale ler e grava em `selecao.json` o que entrou, o que ficou fora e por quê.
+
+- `--sempre 'docs/**/*.md'` sempre entra.
+- `--unidade 'specs/*'`: cada pasta é julgada sozinha. Entra se teve **trabalho real** nos últimos `--dias` (14), ou nos últimos `--dias-abertas` (30) se ainda tem tarefa `- [ ]` aberta.
+- **Trabalho real** ignora commits com mais de `--massa` (40) arquivos, como mudança de pasta ou arquivamento de evidência. Sem isso, uma reorganização faria tudo parecer recente.
+- Uma pasta cujo texto declara `Status: encerrada | obsoleta | substituída | cancelada | arquivada` sai.
+- `--excluir` nunca entra (padrão do script: `tasks.md`, `evidence/`, `pr_body.md`, `prompt_for_ai.md`, `checklists/`). São listas de tarefas e registros de execução: geram muitos acertos e pouca resposta.
+
+A vista mantém os caminhos relativos (`specs/091-…/spec.md`). Uma pasta que sai da seleção sai também do índice na próxima rodada.
+
+`scripts/mcp-sincronizar-repo.sh <url> <pasta-base>` faz tudo em sequência:
+1. Mantém um clone parcial com histórico, de onde vem a data do trabalho real, sem baixar o conteúdo do resto.
+2. Monta a vista.
+3. Reindexa de forma incremental.
+
+```bash
+scripts/mcp-sincronizar-repo.sh https://github.com/devAndreotti/memory-apartment.git ~/.local/share/escolio/memory-apartment
+```
+
+A seleção muda por variáveis `ESCOLIO_SEL_*` (ver o cabeçalho do script). Exemplo de timer systemd do usuário, a cada 30 min: `scripts/systemd/escolio-mcp-sync@.service` e `.timer`.
+
+## Registrar no Claude Code
+
+```bash
+D=~/.local/share/escolio/memory-apartment
+claude mcp add --scope user ma-docs \
+  -e ESCOLIO_DATA_DIR=$D/data -e ESCOLIO_NOTES_DIR=$D/data/notes -e ESCOLIO_RESULTS_DIR=$D/data/results \
+  -e ESCOLIO_SQLITE_PATH=$D/data/escolio.sqlite3 -e ESCOLIO_VECTOR_STORE_DIR=$D/data/vector_store \
+  -e ESCOLIO_EMBEDDING_MODEL=sentence-transformer:sentence-transformers/paraphrase-multilingual-mpnet-base-v2 \
+  -e ESCOLIO_MCP_RAIZ=$D/vista \
+  -e ESCOLIO_MCP_INSTRUCOES='Se a pasta da spec tem notes.md, as "Respostas do dono" nele vencem o spec.md.' \
+  -- uv run --project <repo>/pipeline --extra mcp --frozen escolio mcp serve
+```
+
+Use o mesmo modelo de embedding da indexação. O modelo carrega na primeira busca (uns 20 s em CPU); as seguintes levam de 0,2 a 0,6 s.
+
+## Próximos passos (fora deste PR)
+
+- Outros formatos (DOCX, XLSX, PPTX, HTML) por um conversor para Markdown antes da ingestão, como o MarkItDown, guardando o arquivo original como fonte.
+- Código-fonte em trechos por função ou classe, se fizer falta.
