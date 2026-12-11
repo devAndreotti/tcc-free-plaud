@@ -11,6 +11,7 @@ from escolio.benchmark.cli import app as benchmark_app
 from escolio.config_cli import app as config_app
 from escolio.corpus.cli import app as corpus_app
 from escolio.ingest.cli import app as ingest_app
+from escolio.mcp.cli import app as mcp_app
 from escolio.notes.cli import app as notes_app
 from escolio.providers.cli import app as provider_app
 from escolio.retrieval.cli import app as retrieval_app
@@ -34,6 +35,7 @@ app.add_typer(corpus_app, name="corpus")
 app.add_typer(config_app, name="config")
 app.add_typer(vault_app, name="vault")
 app.add_typer(provider_app, name="provider")
+app.add_typer(mcp_app, name="mcp")
 
 
 @app.command("doctor")

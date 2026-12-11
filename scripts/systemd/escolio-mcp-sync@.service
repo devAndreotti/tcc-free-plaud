@@ -1,0 +1,12 @@
+# Reindexa os documentos de um repositório para o MCP do Escólio. A instância (%i) é o nome do corpus.
+# Defina em ~/.config/escolio/%i.env: ESCOLIO_REPO_URL, ESCOLIO_CHECKOUT (este repositório) e, se quiser, as ESCOLIO_SEL_*
+# do script. Instale: cp scripts/systemd/escolio-mcp-sync@.* ~/.config/systemd/user/ &&
+# systemctl --user enable --now escolio-mcp-sync@<nome>.timer
+[Unit]
+Description=Escólio: sincroniza o corpus %i para o MCP
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/escolio/%i.env
+Nice=10
+ExecStart=/bin/bash -lc '"$ESCOLIO_CHECKOUT/scripts/mcp-sincronizar-repo.sh" "$ESCOLIO_REPO_URL" "%h/.local/share/escolio/%i"'

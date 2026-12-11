@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added a GDScript class catalog to `escolio mcp selecionar` (`--catalogo-gd`, `--catalogo-excluir`): one note per `class_name` in `_codigo/` with its `##` header comment, public functions and signals, rewritten only when it changes. `python -m escolio.mcp` starts the server without loading the whole CLI; heavy imports (chromadb, torch) wait for the first search, so a busy machine no longer misses the 30 s connect window. `--catalogo-py` does the same for Python modules (docstring, public functions and classes).
+- Added repository synonyms to the MCP lexical search (`ESCOLIO_MCP_SINONIMOS`, groups of words that mean the same thing); the vector search keeps the question as asked. The docs now register the server through the venv executable: `uv run` waited on the uv lock while the sync timer reindexed and missed Claude Code's 30 s startup limit.
+- Added `escolio mcp serve`, an MCP server (extra `mcp`) with `buscar_trechos`, `ler_nota` and `avaliar_busca`. It only retrieves; the answer and the abstention stay with the calling agent.
+- Added the MCP usage log (JSONL), `escolio mcp resumo` (hit rate in real use) and `escolio mcp dataset` (real, agent-graded questions exported in the benchmark format).
+- Added `escolio mcp selecionar` and `scripts/mcp-sincronizar-repo.sh`: index only a repository's docs and live specs (recent real work or open tasks, ignoring mass commits), with a manifest of what was left out and why.
 - Added regression tests: the text normalizer keeps typed Portuguese words apart ("não há", "eu vou", "API antiga", roman numerals, code lines).
 - Fixed corpus status reporting every vector as an embedding model mismatch (and a healthy corpus as inconsistent) when the model is configured as `sentence-transformer:<name>`.
 - Renamed the project to Escólio (command `escolio`, wrapper `./es` / `es.ps1`, package `escolio`, app initials "ES").

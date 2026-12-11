@@ -1,0 +1,94 @@
+# Servidor MCP: o corpus como ferramenta de busca para agentes
+
+`escolio mcp serve` expõe o corpus para agentes (Claude Code, Codex e outros clientes MCP) em stdio. Ele só recupera: quem lê os trechos, responde e se abstém é o agente que chamou. Não há LLM próprio nem resposta gerada. O `ask` extrativo se abstém mal nas perguntas "quase certas": nas 30 negativas do multi-trecho, respondeu 14. Um agente que lê os trechos percebe que o fato pedido não está lá.
+
+## Ferramentas
+
+| Ferramenta | Para quê |
+|---|---|
+| `buscar_trechos(consulta, top_k=6, pasta=None)` | Busca híbrida (BM25 + vetor, RRF; reranker se `ESCOLIO_RERANK_MODEL` estiver definido). Devolve `busca_id` e os trechos com caminho relativo ao repositório, offsets e score. `pasta` restringe a uma subpasta. |
+| `ler_nota(note_id, char_start=0, char_end=None, busca_id=None)` | Texto da nota, inteiro ou de um intervalo (até 20 mil caracteres por chamada), para ampliar o contexto de um trecho. |
+| `avaliar_busca(busca_id, resultado, note_id_certo=None, trecho_certo=None, comentario=None)` | O agente diz se a busca serviu: `certo`, `parcial`, `errado` ou `nao_existe`. |
+
+## Medir com o uso real
+
+Cada busca, leitura e avaliação vira uma linha em `<data_dir>/mcp/uso.jsonl` (ou em `ESCOLIO_MCP_REGISTRO`).
+
+- `escolio mcp resumo` mostra quantas buscas houve e quantas foram avaliadas, e a `taxa_certo`: as `certo` entre as buscas que tinham resposta. Nas avaliações que dizem a nota certa, mostra também se ela veio em 1º lugar (`acerto_top1`) ou entre as devolvidas (`acerto_devolvidos`).
+- `escolio mcp dataset -o data/datasets/uso_real/perguntas.json` exporta as buscas avaliadas no formato do benchmark. Saem perguntas reais com a nota certa e as negativas (`nao_existe`). Esse arquivo entra no `escolio benchmark compare` como qualquer outro dataset: perguntas de quem usa, não sintéticas.
+
+Uma avaliação `errado` sem `note_id_certo` não vira gabarito, porque não diz qual era a certa. A última avaliação de uma busca é a que vale.
+
+## Indexar só o que está vivo
+
+Indexar um repositório inteiro põe spec velha no índice. Isso é pior que não ter a spec: o agente acha o texto, confia nele e age sobre algo que já mudou. `escolio mcp selecionar` monta uma **vista** do repositório com o que vale ler e grava em `selecao.json` o que entrou, o que ficou fora e por quê.
+
+- `--sempre 'docs/**/*.md'` sempre entra.
+- `--unidade 'specs/*'`: cada pasta é julgada sozinha. Entra se teve **trabalho real** nos últimos `--dias` (14), ou nos últimos `--dias-abertas` (30) se ainda tem tarefa `- [ ]` aberta.
+- **Trabalho real** ignora commits com mais de `--massa` (40) arquivos, como mudança de pasta ou arquivamento de evidência. Sem isso, uma reorganização faria tudo parecer recente.
+- Uma pasta cujo texto declara `Status: encerrada | obsoleta | substituída | cancelada | arquivada` sai.
+- `--excluir` nunca entra (padrão do script: `tasks.md`, `evidence/`, `pr_body.md`, `prompt_for_ai.md`, `checklists/`). São listas de tarefas e registros de execução: geram muitos acertos e pouca resposta.
+
+A vista mantém os caminhos relativos (`specs/091-…/spec.md`). Uma pasta que sai da seleção sai também do índice na próxima rodada.
+
+`scripts/mcp-sincronizar-repo.sh <url> <pasta-base>` faz tudo em sequência:
+1. Mantém um clone parcial com histórico, de onde vem a data do trabalho real, sem baixar o conteúdo do resto.
+2. Monta a vista.
+3. Reindexa de forma incremental.
+
+```bash
+scripts/mcp-sincronizar-repo.sh https://github.com/devAndreotti/memory-apartment.git ~/.local/share/escolio/memory-apartment
+```
+
+A seleção muda por variáveis `ESCOLIO_SEL_*` (ver o cabeçalho do script). Exemplo de timer systemd do usuário, a cada 30 min: `scripts/systemd/escolio-mcp-sync@.service` e `.timer`.
+
+## Catálogo das classes (GDScript)
+
+"Já existe algo que faz X?" se pergunta com palavras, não com o nome da classe. `--catalogo-gd 'game/**/*.gd'` (no script, `ESCOLIO_SEL_CATALOGO_GD`) cria na vista uma nota por `class_name`, em `_codigo/<caminho do .gd>.md`, com o nome, o arquivo, o `extends`, o comentário `##` do topo, as funções públicas e os sinais. O código não entra: a nota diz qual `.gd` abrir. As notas só são regravadas quando mudam, então a reindexação incremental refaz apenas as classes alteradas.
+
+No memory-apartment (11/12/2026) são 1.777 classes (1,1 MB), e 98% delas têm o comentário. Das classes criadas nas duas semanas anteriores, 479 não apareciam em nenhuma skill do jogo. Sem o catálogo, a única forma de o agente achá-las era pelo nome. Nas perguntas de teste, restringir a busca com `pasta="_codigo"` levou a classe certa do 7º para o 1º lugar (piso e som do passo) e do 6º para o 3º (relógio de pulso). Sem a restrição, as specs que tratam do mesmo assunto ocupam o topo. Por isso as instruções do servidor no jogo mandam buscar código com `pasta="_codigo"`.
+
+`--catalogo-py 'scripts/**/*.py'` (`ESCOLIO_SEL_CATALOGO_PY`) faz o mesmo com módulos Python. A nota leva a docstring do módulo e as funções e classes públicas. No jogo são os geradores (modelos, texturas, áudio): 638 notas, 96% com docstring.
+
+## Corpus em dois idiomas
+
+O modelo multilíngue não aproxima bem uma pergunta em português de um trecho técnico em inglês, cheio de nomes de arquivo. No memory-apartment (11/12/2026), "como colocar lençol cobrindo um móvel" não trouxe `cloth-covers.md` nem entre os 20 primeiros; "sheet covering furniture" o trouxe em 1º. Com os sinônimos, ele sobe só para o 7º. O que resolve, de graça, é dizer ao agente em `ESCOLIO_MCP_INSTRUCOES` quais partes do corpus estão em inglês e pedir que repita a busca em inglês quando a primeira não servir: o agente traduz melhor que qualquer lista de sinônimos. Com isso, duas das três perguntas de teste entre idiomas passaram a vir em 1º lugar. Trocar de modelo por um melhor entre idiomas (bge-m3, 568 M parâmetros) não cabe em CPU: em 1h30 ele indexou 57 notas. O mpnet indexa o corpus inteiro (2.033 notas) em minutos. Só vale com GPU, e a GTX 1060 (sm_61) não roda com o torch cu130; precisaria de um build cu126.
+
+## Registrar no Claude Code
+
+```bash
+D=~/.local/share/escolio/memory-apartment
+claude mcp add --scope user ma-docs \
+  -e ESCOLIO_DATA_DIR=$D/data -e ESCOLIO_NOTES_DIR=$D/data/notes -e ESCOLIO_RESULTS_DIR=$D/data/results \
+  -e ESCOLIO_SQLITE_PATH=$D/data/escolio.sqlite3 -e ESCOLIO_VECTOR_STORE_DIR=$D/data/vector_store \
+  -e ESCOLIO_EMBEDDING_MODEL=sentence-transformer:sentence-transformers/paraphrase-multilingual-mpnet-base-v2 \
+  -e ESCOLIO_MCP_RAIZ=$D/vista \
+  -e ESCOLIO_MCP_INSTRUCOES='Se a pasta da spec tem notes.md, as "Respostas do dono" nele vencem o spec.md.' \
+  -e ESCOLIO_MCP_SINONIMOS=$D/repo/scripts/catalogo/sinonimos.json \
+  -- <repo>/pipeline/.venv/bin/python -m escolio.mcp
+```
+
+- **Modelo de embedding:** use o mesmo da indexação. O servidor responde à conexão na hora e só carrega o modelo na primeira busca (uns 20 s em CPU com a máquina ocupada); as seguintes levam de 0,2 a 0,6 s.
+- **Chame o executável do venv, não `uv run`.** O `uv run` espera a trava do uv, e o timer de sincronização segura essa trava enquanto reindexa. Uma sessão aberta nessa hora passava dos 30 s que o Claude Code espera e ficava sem o MCP (11/12/2026). Pelo venv, o servidor responde ao `initialize` em uns 3 s.
+- **Use `python -m escolio.mcp`, não `escolio mcp serve`.** A CLI importa o Escólio inteiro (chromadb e os outros comandos) antes de responder. Com a máquina a carga 12 em 4 núcleos (Godot e Blender rodando), isso passou dos 30 s de novo (11/12/2026). A entrada `-m` carrega só o SDK do MCP; o resto espera a primeira busca, e um teste garante que continue assim.
+
+## Sinônimos do repositório
+
+`ESCOLIO_MCP_SINONIMOS` aponta para um JSON de grupos de palavras que querem dizer a mesma coisa: `{"grupos": [["vento", "wind", "gust"], ...]}`, ou só a lista. Um caminho relativo vale a partir da raiz. Quando a consulta cita uma palavra ou expressão inteira de um grupo, a busca lexical (BM25) procura também as outras palavras do grupo. O vetor continua com a pergunta como veio, para o sentido não se diluir.
+
+No memory-apartment, o arquivo é o mesmo da busca por nome do jogo (`scripts/catalogo/sinonimos.json`). Para ele chegar ao clone parcial, `ESCOLIO_SYNC_EXTRAS='scripts/catalogo/sinonimos.json'` no ambiente do timer: o arquivo é baixado, mas não entra no índice. Assim existe um só lugar para ensinar vocabulário às duas buscas. Com os 51 grupos de 11/12, as 10 perguntas do teste deram o mesmo resultado (5/10 em 1º lugar). Os grupos cobrem nomes de asset, e os erros são de vocabulário das specs ("iluminação global" ↔ VoxelGI, "parado" ↔ idle). Palavra que faltar entra no grupo quando aparecer no uso real; não foi ajustada contra essas 10 perguntas.
+
+## Primeiro teste com os documentos do memory-apartment (10/12/2026)
+
+- **Corpus:** a vista tem 231 arquivos (os `docs/` e 72 das 180 pastas de `specs/`). A indexação inicial levou 411 s em CPU; a GTX 1060 não serve, porque o torch cu130 não tem kernel para sm_61.
+- **Pelo protocolo MCP:** 10 perguntas reais, escritas com outras palavras, cada uma com o conjunto de arquivos que a responde. O certo veio em 1º em 5 e entre os 5 primeiros em 6. A busca leva uns 100 ms depois que o modelo carrega.
+- **Os erros são de vocabulário:** "iluminação global" não acha "VoxelGI", e as duas pastas 090 se confundem.
+- **Estratégias:** híbrida 5/10 em 1º, lexical 6/10, vetorial 4/10. Com 10 perguntas, é empate.
+- **Perguntas sem resposta no corpus** devolvem trechos com score igual ao das certas. Por isso a abstenção fica com o agente.
+
+O ajuste (modelo de embedding, reranker, pesos do RRF) espera o dataset do uso real.
+
+## Próximos passos (fora deste PR)
+
+- Outros formatos (DOCX, XLSX, PPTX, HTML) por um conversor para Markdown antes da ingestão, como o MarkItDown, guardando o arquivo original como fonte.
+- Código-fonte em trechos por função ou classe, se fizer falta.
