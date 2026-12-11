@@ -310,7 +310,7 @@ DEFEITO (d) - analise do SonarCloud da main falhando (processo)
       download-artifact@v8, upload-artifact@v7 (grep em .github/workflows).
     - desktop-release.yml usa v4/v5 e quality-gate.yml usa v7.
 [ ] RUNNER SELF-HOSTED E PRs
-    - quality-gate.yml roda em pull_request no runner self-hosted (ostg02), que tem disco de 96 GB
+    - quality-gate.yml roda em pull_request no runner self-hosted (vps), que tem disco de 96 GB
       (94% usado em 2026-10-14) e 1 slot (fatos_verificados.md).
     - O repositorio e privado. Se virar publico, PRs de fork executariam codigo no host. Validar
       antes de qualquer abertura do repositorio.

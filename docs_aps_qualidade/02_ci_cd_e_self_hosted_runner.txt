@@ -45,7 +45,7 @@ Configurações gerais
 - Env: UV_NO_SYNC "1" (linhas 18-19). O comentário das linhas 16-17 explica que sem isso
   o uv ressincroniza e troca o torch de CPU pelo do PyPI.
 
-Jobs (todos com runs-on [self-hosted, linux, ostg02, tcc])
+Jobs (todos com runs-on [self-hosted, linux, vps, tcc])
 
   Job id   Nome no check       needs          timeout-minutes  Linhas
   -------  ------------------  -------------  ---------------  -----------
@@ -237,7 +237,7 @@ Dependabot (.github/dependabot.yml, 18 linhas)
 2.1 Onde está configurado
 -------------------------
 
-- Labels em runs-on de quality-gate.yml: [self-hosted, linux, ostg02, tcc] nas linhas
+- Labels em runs-on de quality-gate.yml: [self-hosted, linux, vps, tcc] nas linhas
   24, 56, 97, 148, 183, 205 e 224. Um job só é atendido por um runner que tenha esses
   labels. A lista de labels cadastrados no GitHub não está no repositório.
 - desktop-release.yml usa windows-latest (linha 19), sem runner próprio.
@@ -246,14 +246,14 @@ Dependabot (.github/dependabot.yml, 18 linhas)
   As ocorrências são de "runners" de benchmark (código Python) e de diagnóstico de CI
   (scripts/ci-diagnose.cjs:95 e 100).
 - Host observado (2026-10-14):
-  - Serviço systemd: actions.runner.devAndreotti-tcc-free-plaud.hermes-ostg02-tcc-runner
+  - Serviço systemd: actions.runner.devAndreotti-tcc-free-plaud.vps-tcc-runner
     .service, enabled, active desde 2026-09-22 20:37:05 UTC (cmd: systemctl status).
-  - Arquivo .runner (JSON, lido sem credenciais): agentName "hermes-ostg02-tcc-runner",
+  - Arquivo .runner (JSON, lido sem credenciais): agentName "vps-tcc-runner",
     agentId 21, poolName "Default", gitHubUrl https://github.com/devAndreotti/tcc-free-plaud,
     workFolder "_work".
-  - Diretório: /mnt/volume-50gb/ci-runners/tcc-free-plaud-runner. O serviço usa
-    /home/ubuntu/projects/ci-runners, que é um link para /mnt/volume-50gb/ci-runners.
-  - Hostname: hermes-agent-01 (VM Oracle Cloud, shape VM.Standard.A1.Flex, região
+  - Diretório: /mnt/volume/ci-runners/tcc-free-plaud-runner. O serviço usa
+    /home/ubuntu/projects/ci-runners, que é um link para /mnt/volume/ci-runners.
+  - Hostname: vps-oracle (VM Oracle Cloud, shape VM.Standard.A1.Flex, região
     eu-amsterdam-1) [fatos].
 
 
@@ -323,7 +323,7 @@ Dependabot (.github/dependabot.yml, 18 linhas)
                     _work/_tool/Python/3.12.15/arm64 (com bin, lib,
                     include, share). setup-python@v7 com '3.12'
                     (quality-gate.yml:27-29)
-  Playwright        /mnt/volume-50gb/cache/ms-playwright contém           cmd: ls.
+  Playwright        /mnt/volume/cache/ms-playwright contém           cmd: ls.
                     chromium-1243, chromium-1248, chromium_headless_      ~/.cache/ms-playwright
                     shell-1243 e -1248, ffmpeg-1011 e -1013. Não existe   não existe.
                     ~/.cache/ms-playwright. Nenhum workflow executa       UI/package.json:20

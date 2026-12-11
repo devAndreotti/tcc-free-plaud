@@ -9,7 +9,7 @@ deste handoff.
 
 Contexto observado:
 
-- O usuario indexou `C:\Users\ricar\OneDrive\Documentos\Obsidian Vault\Obsidian-Core` pelo TUI.
+- O usuario indexou `C:\Users\usuario\OneDrive\Documentos\Obsidian Vault\Obsidian-Core` pelo TUI.
 - A execucao terminou com `448` notas.
 - Durante a execucao, o TUI parecia travado porque nao havia progresso parcial.
 - O caso real envolve um vault em OneDrive, com centenas de arquivos e possivel variacao de timestamps.
@@ -745,7 +745,7 @@ uv run free-plaud-tui
 No TUI:
 
 1. abrir `Notes`;
-2. selecionar `C:\Users\ricar\OneDrive\Documentos\Obsidian Vault\Obsidian-Core`;
+2. selecionar `C:\Users\usuario\OneDrive\Documentos\Obsidian Vault\Obsidian-Core`;
 3. rodar preflight;
 4. indexar;
 5. observar progresso;
