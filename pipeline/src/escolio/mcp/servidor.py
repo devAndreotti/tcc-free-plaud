@@ -1,8 +1,9 @@
 """Servidor MCP (stdio) do corpus: `escolio mcp serve`. Precisa do extra `mcp` (`uv sync --extra mcp`).
 
 Variáveis além das ESCOLIO_* de sempre: ESCOLIO_MCP_RAIZ (raiz do repositório indexado: caminhos saem relativos a ela)
-ESCOLIO_MCP_REGISTRO (arquivo JSONL do uso; padrão `<data_dir>/mcp/uso.jsonl`) e ESCOLIO_MCP_INSTRUCOES (regras do
-corpus somadas às instruções, ex.: qual arquivo vence quando dois discordam).
+ESCOLIO_MCP_REGISTRO (arquivo JSONL do uso; padrão `<data_dir>/mcp/uso.jsonl`), ESCOLIO_MCP_INSTRUCOES (regras do
+corpus somadas às instruções, ex.: qual arquivo vence quando dois discordam) e ESCOLIO_MCP_SINONIMOS (JSON de grupos
+de sinônimos para a busca lexical; caminho relativo vale a partir da raiz).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import os
 from pathlib import Path
 
 from escolio.app.config import Settings, get_settings
-from escolio.mcp import ferramentas
+from escolio.mcp import ferramentas, sinonimos
 from escolio.providers.embed import get_embedder
 from escolio.retrieval.rerank import reranker_from_settings
 from escolio.storage.vector import LocalVectorStore
@@ -28,6 +29,8 @@ def contexto_padrao(settings: Settings | None = None) -> ferramentas.Contexto:
     settings = settings or get_settings()
     raiz = os.environ.get('ESCOLIO_MCP_RAIZ')
     registro = os.environ.get('ESCOLIO_MCP_REGISTRO') or settings.data_dir / 'mcp' / 'uso.jsonl'
+    arquivo_sinonimos = os.environ.get('ESCOLIO_MCP_SINONIMOS')
+    caminho_sinonimos = (Path(raiz) if raiz else Path()) / arquivo_sinonimos if arquivo_sinonimos else None
     return ferramentas.Contexto(
         settings=settings,
         registro=Path(registro),
@@ -35,6 +38,7 @@ def contexto_padrao(settings: Settings | None = None) -> ferramentas.Contexto:
         embedder=get_embedder(settings.embedding_model, device=settings.embedding_device),
         vector_store=LocalVectorStore(settings.vector_store_dir, collection_name=settings.vector_collection_name),
         reranker=reranker_from_settings(settings),
+        sinonimos=sinonimos.carregar(caminho_sinonimos),
     )
 
 

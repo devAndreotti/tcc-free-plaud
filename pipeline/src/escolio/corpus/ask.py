@@ -96,8 +96,12 @@ def retrieve_corpus_hits(
     embedder: Embedder | None,
     note_ids: frozenset[str] | None = None,
     reranker: Reranker | None = None,
+    lexical_query: str | None = None,
 ) -> tuple[list[SearchHit], int]:
-    """Recupera os hits do corpus (implementação em ask_retrieval); `search_chunks_fts` vem deste módulo."""
+    """Recupera os hits do corpus (implementação em ask_retrieval); `search_chunks_fts` vem deste módulo.
+
+    `lexical_query` troca só o texto da busca lexical (ex.: a pergunta com sinônimos); o vetor usa `question`.
+    """
     return ask_retrieval.retrieve_corpus_hits(
         question,
         connection=connection,
@@ -109,7 +113,9 @@ def retrieve_corpus_hits(
         search_rows=search_chunks_fts,
         note_ids=note_ids,
         reranker=reranker,
-        lexical_search=lambda conn, text, *, top_k, note_ids: fts_lexical_search_hits(conn, text, top_k=top_k, note_ids=note_ids),
+        lexical_search=lambda conn, text, *, top_k, note_ids: fts_lexical_search_hits(
+            conn, lexical_query or text, top_k=top_k, note_ids=note_ids
+        ),
     )
 
 

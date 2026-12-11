@@ -11,7 +11,7 @@ from pathlib import Path
 
 from escolio.app.config import Settings
 from escolio.corpus.ask import retrieve_corpus_hits
-from escolio.mcp import registro
+from escolio.mcp import registro, sinonimos
 from escolio.providers.embed import Embedder
 from escolio.retrieval.rerank import Reranker
 from escolio.storage.sqlite import (
@@ -34,6 +34,7 @@ class Contexto:
     embedder: Embedder | None = None
     vector_store: LocalVectorStore | None = None
     reranker: Reranker | None = None
+    sinonimos: sinonimos.Grupos = ()
 
 
 def _caminho(ctx: Contexto, fonte: Path) -> str:
@@ -66,6 +67,7 @@ def buscar_trechos(ctx: Contexto, consulta: str, top_k: int = 6, pasta: str | No
                 embedder=ctx.embedder,
                 note_ids=escopo,
                 reranker=ctx.reranker,
+                lexical_query=sinonimos.expandir(consulta, ctx.sinonimos),
             )
         notas = get_notes_by_id(connection, [hit.chunk.note_id for hit in hits])
     finally:

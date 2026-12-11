@@ -1,5 +1,6 @@
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ from typer.testing import CliRunner
 from escolio.app.config import Settings
 from escolio.cli import app
 from escolio.corpus.service import index_corpus_path
-from escolio.mcp import ferramentas, registro, servidor
+from escolio.mcp import ferramentas, registro, servidor, sinonimos
 from escolio.storage.sqlite import init_sqlite
 from escolio.storage.vector import LocalVectorStore
 
@@ -216,6 +217,13 @@ def test_contexto_padrao_le_as_variaveis(tmp_path: Path, monkeypatch: pytest.Mon
     assert com_env.raiz == tmp_path.resolve()
     assert com_env.registro == tmp_path / 'u.jsonl'
     assert isinstance(com_env.embedder, FakeEmbedder)
+    assert com_env.sinonimos == ()
+    (tmp_path / 'sin.json').write_text('{"grupos": [["vento", "wind"]]}', encoding='utf-8')
+    monkeypatch.setenv('ESCOLIO_MCP_SINONIMOS', 'sin.json')
+    assert servidor.contexto_padrao(settings).sinonimos == (frozenset({'vento', 'wind'}),)
+    monkeypatch.delenv('ESCOLIO_MCP_RAIZ')
+    monkeypatch.setenv('ESCOLIO_MCP_SINONIMOS', str(tmp_path / 'sin.json'))
+    assert servidor.contexto_padrao(settings).sinonimos == (frozenset({'vento', 'wind'}),)
 
 
 def test_cli_resumo_e_dataset(tmp_path: Path) -> None:
@@ -238,3 +246,35 @@ def test_cli_usa_o_registro_padrao(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     resumo = CliRunner().invoke(app, ['mcp', 'resumo'])
     assert resumo.exit_code == 0
     assert json.loads(resumo.output)['buscas'] == 0
+
+
+def test_carregar_aceita_grupos_ou_lista_e_ignora_o_resto(tmp_path: Path) -> None:
+    arquivo = tmp_path / 's.json'
+    arquivo.write_text('{"_leia": "x", "grupos": [["Iluminação Global", "VoxelGI", "SDFGI"], ["só"], "solto", []]}',
+                       encoding='utf-8')
+    assert sinonimos.carregar(arquivo) == (frozenset({'iluminacao global', 'voxelgi', 'sdfgi'}),)
+    arquivo.write_text('[["vento", "wind"]]', encoding='utf-8')
+    assert sinonimos.carregar(arquivo) == (frozenset({'vento', 'wind'}),)
+    arquivo.write_text('{"grupos": "não é lista"}', encoding='utf-8')
+    assert sinonimos.carregar(arquivo) == ()
+    arquivo.write_text('{quebrado', encoding='utf-8')
+    assert sinonimos.carregar(arquivo) == ()
+    assert sinonimos.carregar(tmp_path / 'nao_existe.json') == ()
+    assert sinonimos.carregar(None) == ()
+
+
+def test_expandir_por_palavra_ou_expressao_inteira() -> None:
+    grupos = (frozenset({'iluminacao global', 'voxelgi'}), frozenset({'vento', 'wind', 'gust'}), frozenset({'cat', 'gato'}))
+    assert sinonimos.expandir('a Iluminação Global pesa', grupos) == 'a Iluminação Global pesa voxelgi'
+    assert sinonimos.expandir('vento e wind', grupos) == 'vento e wind gust'
+    assert sinonimos.expandir('location e catálogo', grupos) == 'location e catálogo'
+    assert sinonimos.expandir('vento', ()) == 'vento'
+
+
+def test_buscar_trechos_usa_os_sinonimos_so_no_lexical(ctx: ferramentas.Contexto) -> None:
+    lexical = ferramentas.Contexto(settings=ctx.settings, registro=ctx.registro, raiz=ctx.raiz)
+    assert ferramentas.buscar_trechos(lexical, 'gust')['trechos'] == []
+    com = replace(lexical, sinonimos=(frozenset({'vento', 'wind', 'gust'}),))
+    assert [t['caminho'] for t in ferramentas.buscar_trechos(com, 'gust')['trechos']] == ['docs/vento.md']
+    hibrida = replace(ctx, sinonimos=com.sinonimos)
+    assert 'docs/vento.md' in [t['caminho'] for t in ferramentas.buscar_trechos(hibrida, 'gust')['trechos']]

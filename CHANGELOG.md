@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added repository synonyms to the MCP lexical search (`ESCOLIO_MCP_SINONIMOS`, groups of words that mean the same thing); the vector search keeps the question as asked. The docs now register the server through the venv executable: `uv run` waited on the uv lock while the sync timer reindexed and missed Claude Code's 30 s startup limit.
 - Added `escolio mcp serve`, an MCP server (extra `mcp`) with `buscar_trechos`, `ler_nota` and `avaliar_busca`. It only retrieves; the answer and the abstention stay with the calling agent.
 - Added the MCP usage log (JSONL), `escolio mcp resumo` (hit rate in real use) and `escolio mcp dataset` (real, agent-graded questions exported in the benchmark format).
 - Added `escolio mcp selecionar` and `scripts/mcp-sincronizar-repo.sh`: index only a repository's docs and live specs (recent real work or open tasks, ignoring mass commits), with a manifest of what was left out and why.

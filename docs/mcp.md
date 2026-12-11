@@ -52,10 +52,18 @@ claude mcp add --scope user ma-docs \
   -e ESCOLIO_EMBEDDING_MODEL=sentence-transformer:sentence-transformers/paraphrase-multilingual-mpnet-base-v2 \
   -e ESCOLIO_MCP_RAIZ=$D/vista \
   -e ESCOLIO_MCP_INSTRUCOES='Se a pasta da spec tem notes.md, as "Respostas do dono" nele vencem o spec.md.' \
-  -- uv run --project <repo>/pipeline --extra mcp --frozen escolio mcp serve
+  -e ESCOLIO_MCP_SINONIMOS=$D/repo/scripts/catalogo/sinonimos.json \
+  -- <repo>/pipeline/.venv/bin/escolio mcp serve
 ```
 
-Use o mesmo modelo de embedding da indexação. O modelo carrega na primeira busca (uns 20 s em CPU); as seguintes levam de 0,2 a 0,6 s.
+- **Modelo de embedding:** use o mesmo da indexação. O modelo carrega na primeira busca (uns 20 s em CPU); as seguintes levam de 0,2 a 0,6 s.
+- **Chame o executável do venv, não `uv run`.** O `uv run` espera a trava do uv, e o timer de sincronização segura essa trava enquanto reindexa. Uma sessão aberta nessa hora passava dos 30 s que o Claude Code espera e ficava sem o MCP (11/12/2026). Pelo venv, o servidor responde ao `initialize` em uns 3 s.
+
+## Sinônimos do repositório
+
+`ESCOLIO_MCP_SINONIMOS` aponta para um JSON de grupos de palavras que querem dizer a mesma coisa: `{"grupos": [["vento", "wind", "gust"], ...]}`, ou só a lista. Um caminho relativo vale a partir da raiz. Quando a consulta cita uma palavra ou expressão inteira de um grupo, a busca lexical (BM25) procura também as outras palavras do grupo. O vetor continua com a pergunta como veio, para o sentido não se diluir.
+
+No memory-apartment, o arquivo é o mesmo da busca por nome do jogo (`scripts/catalogo/sinonimos.json`). Assim existe um só lugar para ensinar vocabulário às duas buscas. Com os 51 grupos de 11/12, as 10 perguntas do teste deram o mesmo resultado (5/10 em 1º lugar). Os grupos cobrem nomes de asset, e os erros são de vocabulário das specs ("iluminação global" ↔ VoxelGI, "parado" ↔ idle). Palavra que faltar entra no grupo quando aparecer no uso real; não foi ajustada contra essas 10 perguntas.
 
 ## Primeiro teste com os documentos do memory-apartment (10/12/2026)
 
