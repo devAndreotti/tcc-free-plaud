@@ -24,6 +24,12 @@ from escolio.storage.vector import LocalVectorStore
 
 MAX_TOP_K = 20
 MAX_LEITURA = 20_000
+# Vários trechos da mesma nota ocupariam as vagas; a busca traz mais trechos que o pedido e fica com o melhor de cada nota.
+FATOR_POOL = 3
+# Pastas à parte (`Contexto.secoes`): quantas notas voltam de cada uma e quantos caracteres do trecho.
+NOTAS_POR_SECAO = 5
+POOL_SECAO = 50
+TRECHO_SECAO = 400
 
 
 @dataclass
@@ -35,6 +41,9 @@ class Contexto:
     vector_store: LocalVectorStore | None = None
     reranker: Reranker | None = None
     sinonimos: sinonimos.Grupos = ()
+    # Subpastas (relativas à raiz) buscadas também à parte, para o que as outras notas soterram: o catálogo de
+    # classes, as skills. Cada uma devolve até NOTAS_POR_SECAO notas em `outras_pastas`, sem repetir as de `trechos`.
+    secoes: tuple[str, ...] = ()
 
 
 def _caminho(ctx: Contexto, fonte: Path) -> str:
@@ -42,6 +51,51 @@ def _caminho(ctx: Contexto, fonte: Path) -> str:
     if ctx.raiz is not None and fonte.is_relative_to(ctx.raiz):
         return fonte.relative_to(ctx.raiz).as_posix()
     return fonte.as_posix()
+
+
+def _recuperar(
+    ctx: Contexto, connection, consulta: str, limite: int, escopo: frozenset[str] | None, trechos: int | None = None
+) -> list:
+    """Os `limite` melhores trechos da busca híbrida (lexical sem embedder) no escopo, um por nota."""
+    if escopo is not None and not escopo:
+        return []
+    hits, _ = retrieve_corpus_hits(
+        consulta,
+        connection=connection,
+        valid_chunk_ids=list_chunk_ids(connection),
+        top_k=trechos or limite * FATOR_POOL,
+        strategy='hybrid' if ctx.embedder is not None else 'lexical',
+        vector_store=ctx.vector_store,
+        embedder=ctx.embedder,
+        note_ids=escopo,
+        reranker=ctx.reranker,
+        lexical_query=sinonimos.expandir(consulta, ctx.sinonimos),
+    )
+    vistas: set[str] = set()
+    unicas = []
+    for hit in hits:
+        if hit.chunk.note_id not in vistas:
+            vistas.add(hit.chunk.note_id)
+            unicas.append(hit)
+    return unicas[:limite]
+
+
+def _trechos(ctx: Contexto, hits: list, notas: dict, limite_texto: int | None = None) -> list[dict]:
+    return [
+        {
+            'posicao': posicao,
+            'note_id': hit.chunk.note_id,
+            'titulo': notas[hit.chunk.note_id].title,
+            'caminho': _caminho(ctx, notas[hit.chunk.note_id].source_path),
+            'char_start': hit.chunk.char_start,
+            'char_end': hit.chunk.char_end,
+            'score': round(hit.score, 4),
+            'trecho': hit.chunk.chunk_text
+            if limite_texto is None or len(hit.chunk.chunk_text) <= limite_texto
+            else hit.chunk.chunk_text[:limite_texto].rstrip() + '…',
+        }
+        for posicao, hit in enumerate(hits, start=1)
+    ]
 
 
 def buscar_trechos(ctx: Contexto, consulta: str, top_k: int = 6, pasta: str | None = None) -> dict:
@@ -55,37 +109,23 @@ def buscar_trechos(ctx: Contexto, consulta: str, top_k: int = 6, pasta: str | No
         if pasta:
             base = ctx.raiz / pasta if ctx.raiz is not None else Path(pasta)
             escopo = frozenset(note_ids_under_root(connection, str(base)))
-        hits = []
-        if escopo is None or escopo:
-            hits, _ = retrieve_corpus_hits(
-                consulta,
-                connection=connection,
-                valid_chunk_ids=list_chunk_ids(connection),
-                top_k=top_k,
-                strategy='hybrid' if ctx.embedder is not None else 'lexical',
-                vector_store=ctx.vector_store,
-                embedder=ctx.embedder,
-                note_ids=escopo,
-                reranker=ctx.reranker,
-                lexical_query=sinonimos.expandir(consulta, ctx.sinonimos),
-            )
-        notas = get_notes_by_id(connection, [hit.chunk.note_id for hit in hits])
+        hits = _recuperar(ctx, connection, consulta, top_k, escopo)
+        vistas = {hit.chunk.note_id for hit in hits}
+        outras: dict[str, list] = {}
+        if not pasta and ctx.raiz is not None:
+            for secao in ctx.secoes:
+                escopo_secao = frozenset(note_ids_under_root(connection, str(ctx.raiz / secao))) - vistas
+                achados = _recuperar(ctx, connection, consulta, NOTAS_POR_SECAO, escopo_secao, POOL_SECAO)
+                if achados:
+                    outras[secao] = achados
+        notas = get_notes_by_id(connection, [hit.chunk.note_id for lista in (hits, *outras.values()) for hit in lista])
     finally:
         connection.close()
-    trechos = [
-        {
-            'posicao': posicao,
-            'note_id': hit.chunk.note_id,
-            'titulo': notas[hit.chunk.note_id].title,
-            'caminho': _caminho(ctx, notas[hit.chunk.note_id].source_path),
-            'char_start': hit.chunk.char_start,
-            'char_end': hit.chunk.char_end,
-            'score': round(hit.score, 4),
-            'trecho': hit.chunk.chunk_text,
-        }
-        for posicao, hit in enumerate(hits, start=1)
-        if hit.chunk.note_id in notas
-    ]
+    trechos = _trechos(ctx, hits, notas)
+    resposta: dict = {'busca_id': busca_id, 'trechos': trechos}
+    por_pasta = {secao: _trechos(ctx, achados, notas, TRECHO_SECAO) for secao, achados in outras.items()}
+    if por_pasta:
+        resposta['outras_pastas'] = por_pasta
     registro.registrar(
         ctx.registro,
         {
@@ -96,9 +136,10 @@ def buscar_trechos(ctx: Contexto, consulta: str, top_k: int = 6, pasta: str | No
             'pasta': pasta,
             'note_ids': [t['note_id'] for t in trechos],
             'caminhos': [t['caminho'] for t in trechos],
+            'outras_pastas': {secao: [t['caminho'] for t in lista] for secao, lista in por_pasta.items()},
         },
     )
-    return {'busca_id': busca_id, 'trechos': trechos}
+    return resposta
 
 
 def ler_nota(ctx: Contexto, note_id: str, char_start: int = 0, char_end: int | None = None, busca_id: str | None = None) -> dict:

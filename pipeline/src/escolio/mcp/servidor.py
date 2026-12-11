@@ -3,7 +3,9 @@
 Variáveis além das ESCOLIO_* de sempre: ESCOLIO_MCP_RAIZ (raiz do repositório indexado: caminhos saem relativos a ela)
 ESCOLIO_MCP_REGISTRO (arquivo JSONL do uso; padrão `<data_dir>/mcp/uso.jsonl`), ESCOLIO_MCP_INSTRUCOES (regras do
 corpus somadas às instruções, ex.: qual arquivo vence quando dois discordam) e ESCOLIO_MCP_SINONIMOS (JSON de grupos
-de sinônimos para a busca lexical; caminho relativo vale a partir da raiz).
+de sinônimos para a busca lexical; caminho relativo vale a partir da raiz). ESCOLIO_MCP_SECOES lista, separadas por
+vírgula, subpastas da raiz que a busca também consulta à parte (ex.: `_codigo,.claude/skills`): o que as outras notas
+soterram volta em `outras_pastas`.
 """
 
 from __future__ import annotations
@@ -22,7 +24,8 @@ if TYPE_CHECKING:
 
 INSTRUCOES = (
     'Busca nos documentos indexados (specs, docs, notas). Fluxo: buscar_trechos -> ler o que importa (ler_nota para '
-    'mais contexto) -> responder citando o caminho. Se os trechos não respondem, diga que não achou: não complete com '
+    'mais contexto) -> responder citando o caminho. Se vier `outras_pastas` (código, skills), confira-as antes de criar '
+    'algo novo: são notas que as specs soterrariam. Se os trechos não respondem, diga que não achou: não complete com '
     'suposição. Ao terminar, chame avaliar_busca com o busca_id: certo, parcial, errado (com a nota certa, se souber) '
     'ou nao_existe. Isso vira o dataset que mede e melhora a busca.'
 )
@@ -48,6 +51,7 @@ def contexto_padrao(settings: Settings | None = None) -> ferramentas.Contexto:
         vector_store=LocalVectorStore(settings.vector_store_dir, collection_name=settings.vector_collection_name),
         reranker=reranker_from_settings(settings),
         sinonimos=sinonimos.carregar(caminho_sinonimos),
+        secoes=tuple(p for p in (parte.strip().strip('/') for parte in os.environ.get('ESCOLIO_MCP_SECOES', '').split(',')) if p),
     )
 
 
@@ -59,6 +63,11 @@ def criar_servidor(ctx: ferramentas.Contexto | Callable[[], ferramentas.Contexto
     espera o modelo.
     """
     from mcp.server.mcpserver import MCPServer
+    from mcp.types import ToolAnnotations
+
+    # Sem as anotações, clientes com aprovação "nunca" (Codex) recusam a chamada; leitura não pede aprovação.
+    leitura_apenas = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
+    registra_avaliacao = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 
     pronto: list[ferramentas.Contexto] = [] if callable(ctx) else [ctx]
 
@@ -70,26 +79,28 @@ def criar_servidor(ctx: ferramentas.Contexto | Callable[[], ferramentas.Contexto
     extra = os.environ.get('ESCOLIO_MCP_INSTRUCOES', '').strip()
     servidor = MCPServer('escolio', instructions=f'{INSTRUCOES} {extra}'.strip())
 
-    @servidor.tool()
+    @servidor.tool(annotations=leitura_apenas)
     def buscar_trechos(consulta: str, top_k: int = 6, pasta: str | None = None) -> dict:
         """Busca trechos nos documentos indexados (BM25 + vetor, fusão RRF), do mais ao menos relevante.
 
         Pergunte em português ou inglês, com as palavras que o documento usaria. `pasta` restringe a uma subpasta
-        (ex.: "specs/085-procedural-ou-unico"). Devolve `busca_id` e os trechos com caminho e offsets; não gera
-        resposta. Guarde o busca_id para `avaliar_busca`.
+        (ex.: "specs/085-procedural-ou-unico"). Devolve `busca_id` e os trechos (uma nota por trecho) com caminho e
+        offsets; não gera resposta. Sem `pasta`, pode vir também `outras_pastas`: as melhores notas de pastas que o
+        servidor busca à parte (código, skills), que as demais notas soterrariam. Olhe-as antes de criar algo novo.
+        Guarde o busca_id para `avaliar_busca`.
         """
         from escolio.mcp import ferramentas
 
         return ferramentas.buscar_trechos(contexto(), consulta, top_k=top_k, pasta=pasta)
 
-    @servidor.tool()
+    @servidor.tool(annotations=leitura_apenas)
     def ler_nota(note_id: str, char_start: int = 0, char_end: int | None = None, busca_id: str | None = None) -> dict:
         """Lê o texto de uma nota (inteira ou de char_start a char_end, até 20 mil caracteres) para ampliar o contexto."""
         from escolio.mcp import ferramentas
 
         return ferramentas.ler_nota(contexto(), note_id, char_start=char_start, char_end=char_end, busca_id=busca_id)
 
-    @servidor.tool()
+    @servidor.tool(annotations=registra_avaliacao)
     def avaliar_busca(
         busca_id: str,
         resultado: str,
