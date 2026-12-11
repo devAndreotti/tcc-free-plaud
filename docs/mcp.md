@@ -32,7 +32,7 @@ Duas mudanças da busca, medidas em 19 perguntas reais sobre o memory-apartment 
 
 Com 19 perguntas, uma pergunta a mais ou a menos mexe 5 pontos; os números mostram direção, não precisão. As perguntas de specs que continuam fora (vocabulário: "iluminação global" ↔ VoxelGI, "parado" ↔ idle) não mudaram.
 
-Testado e descartado (não ajudou ou piorou algum grupo): fusão por nota em vez de por trecho e somar os trechos da nota (código caiu de 4 para 0-1 acerto em 1º); lista extra por palavras do título/caminho na fusão; embutir a consulta com sinônimos também no vetor (specs 6 → 4 em 1º); pesos do RRF (1 a 3) e constante k (10 a 60): variação menor que o ruído; reservar 1 a 3 posições fixas da lista principal para notas de código: piorou specs (6 → 6/10 no top5); pool maior que 3x (5x e 8x): sem ganho consistente.
+Testado e descartado (não ajudou ou piorou algum grupo): fusão por nota em vez de por trecho e somar os trechos da nota (código caiu de 4 para 0-1 acerto em 1º); lista extra por palavras do título/caminho na fusão; embutir a consulta com sinônimos também no vetor (specs 6 → 4 em 1º); pesos do RRF (1 a 3) e constante k (10 a 60): variação menor que o ruído; reservar 1 a 3 posições fixas da lista principal para notas de código: derrubou specs no top5 (7 → 6); pool maior que 3x (5x e 8x): sem ganho consistente.
 
 ## Medir com o uso real
 
