@@ -54,6 +54,24 @@ describe('MessageBubble', () => {
     expect(screen.getByText('rascunho, ainda sendo validado')).toBeTruthy();
   });
 
+  it('indicador de digitação: com IA, a busca já mostra a etapa seguinte; só trechos não tem etapa de escrita', () => {
+    const withAi = render(<TypingIndicator stage="retrieving" model="qwen2.5:3b" provider="ollama" />);
+    expect(within(withAi.container).getByText('Escrever com qwen2.5:3b')).toBeTruthy();
+    expect(withAi.container.querySelector('.msg__rail.ui-flow')).toBeTruthy();
+
+    const extractive = render(<TypingIndicator stage="retrieving" model="qwen2.5:3b" provider="extractive" />);
+    expect(within(extractive.container).queryByText(/Escrever/)).toBeNull();
+    expect(extractive.container.querySelectorAll('.msg__step')).toHaveLength(1);
+  });
+
+  it('rascunho: os [n] que a IA já escreveu viram chips, sem o texto cru', () => {
+    const { container } = render(<TypingIndicator stage="writing" partial="Primeira frase. [1] Segunda frase. [2]" model="qchat" />);
+    const chips = [...container.querySelectorAll('.msg__ref--draft')].map((chip) => chip.textContent);
+    expect(chips).toEqual(['1', '2']);
+    expect(container.querySelector('.msg__answer')?.textContent).toBe('Primeira frase.1 Segunda frase.2');
+    expect(container.querySelectorAll('.msg__cursor')).toHaveLength(1);
+  });
+
   it('indicador de digitação: sem modelo, diz que está escrevendo a resposta', () => {
     render(<TypingIndicator stage="writing" />);
     expect(screen.getByText('Escrevendo a resposta…')).toBeTruthy();

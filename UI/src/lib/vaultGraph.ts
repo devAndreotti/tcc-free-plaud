@@ -15,7 +15,11 @@ export interface MarkdownNode {
   path: string; // caminho relativo à raiz do corpus
   size: number; // tamanho em bytes
   modified: string; // data de modificação em ISO 8601
+  pending?: boolean; // arquivo lido pela indexação e ainda não gravado no banco
 }
+
+/** Id do nó de um arquivo ainda não gravado: vem do caminho, porque o note_id só existe depois da gravação. */
+export const pendingNodeId = (path: string) => `pending:${path}`;
 
 // ─── Tipos internos ──────────────────────────────────────────────────────────
 
@@ -32,6 +36,8 @@ export interface SimNode {
   vx: number;
   vy: number;
   degree: number;
+  pending?: boolean; // desenhado tracejado até o lote ser gravado
+  fixed?: boolean; // preso no mouse enquanto é arrastado: as forças não o movem, os vizinhos vêm até ele
 }
 
 /** Aresta: árvore (pasta ↔ filho, sem kind) ou ligação [[...]] entre duas notas (kind 'link'). */
@@ -102,29 +108,33 @@ export function buildGraph(
   const cy = logH / 2;
   const kept = new Map(previous.map((n) => [n.id, n]));
   const slots = assignPaletteSlots(vaultNodes.map((n) => topFolderOf(n.path)));
-  // Posição nova: espiral de ângulo áureo pelo índice do nó (determinística, sem Math.random)
-  const place = (id: string, i: number): Pick<SimNode, 'x' | 'y' | 'vx' | 'vy'> => {
-    const old = kept.get(id); // rescan do mesmo vault não embaralha o desenho
+  // Posição nova: espiral de ângulo áureo pelo índice do nó (determinística, sem Math.random).
+  // Com `near` (grafo que cresce durante a indexação), a nota nasce ao lado da sua pasta em vez de cruzar o desenho.
+  // `was` é o id anterior do mesmo arquivo: a nota gravada nasce onde o pendente tracejado estava.
+  const place = (id: string, i: number, near?: SimNode, was?: string): Pick<SimNode, 'x' | 'y' | 'vx' | 'vy'> => {
+    const old = kept.get(id) ?? (was ? kept.get(was) : undefined); // rescan do mesmo vault não embaralha o desenho
     if (old) return { x: old.x, y: old.y, vx: 0, vy: 0 };
     const angle = i * GOLDEN_ANGLE;
+    if (near) return { x: near.x + 14 * Math.cos(angle), y: near.y + 14 * Math.sin(angle), vx: 0, vy: 0 };
     const r = 8 * Math.sqrt(i);
     return { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle), vx: 0, vy: 0 };
   };
 
   const nodes: SimNode[] = [];
   const edges: SimEdge[] = [];
-  const folders = new Set<string>();
+  const folders = new Map<string, SimNode>();
 
   // Pasta pelo caminho completo: "A/Pessoas" e "B/Pessoas" são nós distintos.
   const ensureFolder = (dir: string): string => {
     const id = `dir:${dir}`;
     if (folders.has(dir)) return id;
-    folders.add(dir);
     const parts = dir ? dir.split('/') : [];
-    nodes.push({
+    const folder: SimNode = {
       id, label: parts.at(-1) ?? 'vault', kind: 'folder', depth: parts.length, folder: dir,
       ...colorFields(parts[0] ?? '', slots), degree: 0, ...place(id, nodes.length),
-    });
+    };
+    folders.set(dir, folder);
+    nodes.push(folder);
     if (dir) edges.push({ source: ensureFolder(parts.slice(0, -1).join('/')), target: id });
     return id;
   };
@@ -137,7 +147,8 @@ export function buildGraph(
     const depth = dir ? dir.split('/').length + 1 : 1;
     nodes.push({
       id: n.id, label: n.name, kind: 'note', depth, folder: dir, ...colorFields(topFolderOf(n.path), slots),
-      degree: 0, ...place(n.id, nodes.length),
+      degree: 0, pending: n.pending,
+      ...place(n.id, nodes.length, kept.size > 0 && folderId ? folders.get(dir) : undefined, pendingNodeId(n.path)),
     });
     if (folderId) edges.push({ source: folderId, target: n.id });
   }
@@ -240,6 +251,7 @@ export function tick(nodes: SimNode[], edges: SimEdge[], cx: number, cy: number)
     n.vy = (n.vy + (cy - n.y) * CENTER_PULL) * DAMPING;
     const speed = Math.hypot(n.vx, n.vy);
     if (speed > MAX_SPEED) { n.vx *= MAX_SPEED / speed; n.vy *= MAX_SPEED / speed; }
+    if (n.fixed) { n.vx = 0; n.vy = 0; continue; }
     n.x += n.vx; n.y += n.vy;
   }
 }

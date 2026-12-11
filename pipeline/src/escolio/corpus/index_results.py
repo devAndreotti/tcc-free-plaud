@@ -8,12 +8,37 @@ from escolio.corpus.models import (
     CorpusIndexBatchResult,
     CorpusIndexProgress,
     CorpusIndexResult,
+    CorpusRecentFile,
     ResolvedCorpusCommitMode,
 )
 from escolio.ingest.loaders import PDF_PARSE_FAILED
 from escolio.storage.vector import LocalVectorStore
 
 ProgressCallback = Callable[[CorpusIndexProgress], None]
+RECENT_FILES = 8
+
+
+def with_recent_files(
+    progress: ProgressCallback | None,
+    results: list[CorpusIndexResult],
+    pending_files: Callable[[], list[str]] | None = None,
+) -> ProgressCallback | None:
+    """Anexa a cada evento os últimos arquivos já processados, o mais novo primeiro, e os lidos ainda não gravados.
+
+    A lista `results` e `pending_files()` são lidos na hora de cada evento, então acompanham o indexador.
+    """
+    if progress is None:
+        return None
+
+    def emit(event: CorpusIndexProgress) -> None:
+        recent = [
+            CorpusRecentFile(source_path=item.source_path, status=item.status, chunks=item.chunks_indexed)
+            for item in reversed(results[-RECENT_FILES:])
+        ]
+        pending = pending_files() if pending_files is not None else []
+        progress(event.model_copy(update={'recent_files': recent, 'pending_files': pending}))
+
+    return emit
 
 
 def emit_progress(

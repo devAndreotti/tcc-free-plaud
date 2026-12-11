@@ -1,7 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { AskCitation, AskResult, AskStage, AskStrategy } from '../services/bridge';
+import { discardText } from '../lib/discardReasons';
+import { shortPath } from '../lib/notes';
 import { focusNoteInGraph } from '../lib/vaultGraph';
-import { AlertTriangleIcon, CopyIcon, ExternalIcon, ListIcon, SearchIcon, SparkleIcon } from './Icons';
+import { ExternalIcon, SearchIcon } from './Icons';
+import CopyAction from './CopyAction';
+import { NoteTitle } from './NoteTitle';
+import { Glyph, GlyphBadge, type GlyphName } from './ui/Glyph';
 
 export type MessageRole = 'user' | 'assistant';
 
@@ -14,6 +19,8 @@ export interface MessageData {
   ask?: AskResult;
   /** Pergunta que falhou: "Tentar de novo" a repete com a mesma estratégia. */
   retry?: { query: string; strategy: AskStrategy };
+  /** Resposta dada com um job da Fila rodando: quanto daquela pasta já estava no corpus naquele momento. */
+  indexing?: { jobId: string; ready: number; total: number };
 }
 
 interface MessageBubbleProps {
@@ -22,6 +29,8 @@ interface MessageBubbleProps {
   onRetry?: (query: string, strategy: AskStrategy) => void;
   /** Abre a nota da fonte no trecho citado (clique no card, ou Enter/Espaço com ele focado). */
   onOpenSource?: (noteId: string, chunkId: string) => void;
+  /** Job da Fila rodando agora: enquanto for o da resposta, o aviso diz "durante a indexação"; depois, oferece perguntar de novo. */
+  runningJobId?: string | null;
 }
 
 const STRATEGY_LABEL: Record<string, string> = {
@@ -37,39 +46,54 @@ interface TypingIndicatorProps {
   partial?: string;
   /** Modelo que escreve a resposta, para o cabeçalho. */
   model?: string;
+  /** Provedor da resposta: com IA (diferente de extractive), a trilha já mostra a etapa de escrita. */
+  provider?: string | null;
 }
 
-export const TypingIndicator = ({ stage, partial = '', model }: TypingIndicatorProps) => {
-  if (stage !== 'writing') {
-    return (
-      <div className="msg msg--ai fade-in" role="status" aria-label="Buscando no vault">
-        <div className="msg__head">
-          <span className="msg__mark" aria-hidden="true">ES</span>
-          <span className="msg__searching">
-            <span className="msg__spinner" aria-hidden="true" />
-            <span>Buscando no vault…</span>
-          </span>
-        </div>
-      </div>
-    );
-  }
+type StepState = 'on' | 'done' | 'wait';
+
+const Step = ({ state, icon, children }: { state: StepState; icon: GlyphName; children: ReactNode }) => (
+  <li className={`msg__step is-${state}`}>
+    <span className="msg__step-dot" aria-hidden="true">
+      <Glyph name={state === 'done' ? 'check' : icon} size={12} strokeWidth={state === 'done' ? 2.2 : 1.75} />
+    </span>
+    <span>{children}</span>
+  </li>
+);
+
+/** Espera da resposta: as fases que o backend manda (retrieving → writing), sem etapas inventadas no meio. */
+export const TypingIndicator = ({ stage, partial = '', model, provider }: TypingIndicatorProps) => {
+  const writing = stage === 'writing';
+  const withAi = writing || Boolean(provider && provider !== 'extractive');
   const header = model ? `Escrevendo com ${model}…` : 'Escrevendo a resposta…';
   return (
-    <div className="msg msg--ai fade-in" role="status" aria-label={header}>
+    <div className="msg msg--ai fade-in" role="status" aria-label={writing ? header : 'Buscando no vault'}>
       <div className="msg__head">
         <span className="msg__mark" aria-hidden="true">ES</span>
-        <span className="msg__searching">
-          <span className="msg__spinner" aria-hidden="true" />
-          <span>{header}</span>
-        </span>
+        <ol className="msg__steps">
+          <Step state={writing ? 'done' : 'on'} icon="search">{writing ? 'Busca no vault' : 'Buscando no vault…'}</Step>
+          {withAi && (
+            <>
+              <li className={`msg__rail${writing ? '' : ' ui-flow'}`} aria-hidden="true" />
+              <Step state={writing ? 'on' : 'wait'} icon="stars">
+                {writing ? header : model ? `Escrever com ${model}` : 'Escrever a resposta'}
+              </Step>
+            </>
+          )}
+        </ol>
       </div>
-      {/* aria-live off: o texto muda a cada consulta; a resposta final é anunciada pelo histórico. */}
-      <div className="msg__answer" aria-live="off">
-        <div className="msg__draft">
-          <span className="msg__head-sub">rascunho, ainda sendo validado</span>
-          {renderFormattedContent(partial.trimStart(), <span className="msg__cursor" aria-hidden="true" />)}
+      {writing && (
+        // aria-live off: o texto muda a cada consulta; a resposta final é anunciada pelo histórico.
+        <div className="msg__draft rise" aria-live="off">
+          <span className="msg__draft-tag">
+            <span className="msg__draft-dot ui-pulse" aria-hidden="true" />
+            rascunho, ainda sendo validado
+          </span>
+          <div className="msg__answer">
+            {renderFormattedContent(partial.trimStart(), <span className="msg__cursor" aria-hidden="true" />, draftLine)}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -95,12 +119,20 @@ function renderFormattedContent(text: string, tail: ReactNode = null, inline: (l
 }
 
 /** Corta o texto gerado nos marcadores [n]: `ref` é o índice da fonte; sem fonte, o marcador não aparece. */
-const splitRefs = (text: string, refOf: (n: number) => number): Array<string | { ref: number }> =>
-  text.split(/[ \t]*\[(\d+)\]/).flatMap((part, i): Array<string | { ref: number }> => {
+function splitRefs(text: string, refOf: (n: number) => number): Array<string | { ref: number }> {
+  return text.split(/[ \t]*\[(\d+)\]/).flatMap((part, i): Array<string | { ref: number }> => {
     if (i % 2 === 0) return part ? [part] : [];
     const ref = refOf(Number(part));
     return ref >= 0 ? [{ ref }] : [];
   });
+}
+
+/** Linha do rascunho: os [n] que a IA já escreveu viram chips (as fontes só ficam ligadas depois de validar). */
+function draftLine(line: string): ReactNode {
+  return splitRefs(line, (n) => n - 1).map((part, i) =>
+    typeof part === 'string' ? part : <span key={i} className="msg__ref msg__ref--draft">{part.ref + 1}</span>
+  );
+}
 
 const noteTitle = (citation: AskCitation) => {
   const raw = citation.source_path ?? citation.note_id;
@@ -109,11 +141,6 @@ const noteTitle = (citation: AskCitation) => {
 };
 
 /** Só as últimas pastas do caminho; o caminho completo fica no title. */
-const shortPath = (path: string) => {
-  const parts = path.split(/[\\/]/).filter(Boolean);
-  return parts.length > 3 ? `…/${parts.slice(-3).join('/')}` : parts.join('/');
-};
-
 /** Numera as fontes na ordem em que aparecem e liga cada afirmação aos números. */
 function useSources(ask: AskResult) {
   return useMemo(() => {
@@ -139,36 +166,24 @@ function useSources(ask: AskResult) {
 }
 
 const AnswerMeta = ({ ask, copyText }: { ask: AskResult; copyText?: string }) => {
-  const [copied, setCopied] = useState(false);
-  const parts = [
-    ask.strategy ? STRATEGY_LABEL[ask.strategy] ?? ask.strategy : null,
-    ask.top_k ? `top-${ask.top_k}` : null,
-    ask.latency_ms ? `${ask.latency_ms} ms` : null,
-  ].filter(Boolean);
-
-  const copy = async () => {
-    if (!copyText) return;
-    try {
-      await navigator.clipboard.writeText(copyText);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const parts = (
+    [
+      ['search', ask.strategy ? STRATEGY_LABEL[ask.strategy] ?? ask.strategy : null],
+      ['layers', ask.top_k ? `top-${ask.top_k}` : null],
+      ['clock', ask.latency_ms ? `${ask.latency_ms} ms` : null],
+    ] as Array<[GlyphName, string | null]>
+  ).filter((part): part is [GlyphName, string] => Boolean(part[1]));
 
   if (parts.length === 0 && !copyText) return null;
   return (
     <div className="msg__meta mono">
-      {parts.map((part, i) => (
-        <span key={String(part)}>{i > 0 && <span className="msg__meta-sep">·</span>}{part}</span>
+      {parts.map(([icon, text]) => (
+        <span key={icon} className="msg__meta-item">
+          <Glyph name={icon} size={13} />
+          {text}
+        </span>
       ))}
-      {copyText && (
-        <button type="button" className="msg__action" onClick={copy} aria-label="Copiar resposta com as fontes">
-          <CopyIcon size={14} />
-          <span>{copied ? 'Copiado' : 'Copiar'}</span>
-        </button>
-      )}
+      {copyText && <CopyAction text={copyText} ariaLabel="Copiar resposta com as fontes" />}
     </div>
   );
 };
@@ -202,71 +217,71 @@ const NoAnswer = ({ ask, onRetry }: { ask: AskResult; onRetry?: MessageBubblePro
   </div>
 );
 
-// Motivos do descarte da IA, em português (o código bruto fica nos detalhes técnicos).
-const DISCARD_TEXT = new Map<string, string>([
-  ['generated_no_answer_sentinel', 'A IA disse que os trechos não respondem'],
-  ['generated_generic_no_answer', 'A IA disse que os trechos não respondem'],
-  ['echoed_context_metadata', 'A IA repetiu o cabeçalho da nota'],
-  ['unsupported_number', 'A IA citou algo que não está nos trechos'],
-  ['unsupported_anchor', 'A IA citou algo que não está nos trechos'],
-  ['low_claim_overlap', 'A IA escreveu longe dos trechos'],
-  ['empty_generated_answer', 'A IA devolveu só [n], sem texto'],
-  ['no_source_marker', 'A IA escreveu sem citar nenhum trecho'],
-  ['echoed_title', 'A IA copiou um título em vez de responder'],
-  ['echoed_question', 'A IA repetiu a pergunta em vez de responder'],
-  ['provider_error', 'A IA falhou; mostramos o trecho'],
-]);
-
 // Limitações que vêm da tentativa do modelo (descarte, falha do provedor): vão para os detalhes técnicos.
 const MODEL_LIMITATION = /^(Resposta generativa ignorada|A IA falhou|A IA declarou|A IA respondeu com uma negativa)/;
 
-/** Quem escreveu a resposta, sempre visível: a IA, só os trechos, ou a IA que foi descartada. */
-const AnswerFooter = ({ ask }: { ask: AskResult }) => {
+/** A IA foi chamada mas o texto dela não aparece: a resposta veio dos trechos. */
+const isDiscarded = (ask: AskResult) => !ask.generated && Boolean(ask.answer_provider) && ask.answer_provider !== 'extractive';
+
+/** Quem escreveu a resposta, no cabeçalho: a IA, só os trechos, ou a IA que foi descartada. */
+const AnswerSeal = ({ ask }: { ask: AskResult }) => {
   if (ask.generated) {
     return (
-      <div className="msg__footer">
-        <span className="msg__seal msg__seal--ai">
-          <SparkleIcon size={13} />
-          Escrita pela IA · {ask.answer_model ?? 'IA'}
-        </span>
-      </div>
-    );
-  }
-  if (!ask.answer_provider || ask.answer_provider === 'extractive') {
-    return (
-      <div className="msg__footer">
-        <span className="msg__seal">
-          <ListIcon size={13} />
-          Só trechos · sem IA
-        </span>
-      </div>
-    );
-  }
-  const modelLimits = ask.limitations.filter((item) => MODEL_LIMITATION.test(item));
-  return (
-    <div className="msg__footer">
-      <span className="msg__seal msg__seal--warn">
-        <AlertTriangleIcon size={13} />
-        IA descartada · mostramos o trecho
+      <span className="msg__seal msg__seal--ai">
+        <Glyph name="stars" size={13} />
+        Escrita pela IA · {ask.answer_model ?? 'IA'}
       </span>
-      <p className="msg__discard-why">
-        {(ask.answer_discard_reason && DISCARD_TEXT.get(ask.answer_discard_reason)) ||
-          'A IA não respondeu com texto a partir dos trechos.'}
-      </p>
-      <details className="msg__details">
-        <summary>Detalhes técnicos</summary>
-        <div className="mono">
-          <div>{ask.answer_discard_reason ?? 'sem código'}</div>
-          {modelLimits.map((item) => (
-            <div key={item}>{item}</div>
-          ))}
-        </div>
-      </details>
-    </div>
+    );
+  }
+  if (!isDiscarded(ask)) {
+    return (
+      <span className="msg__seal">
+        <Glyph name="list" size={13} />
+        Só trechos · sem IA
+      </span>
+    );
+  }
+  return (
+    <span className="msg__seal msg__seal--warn">
+      <Glyph name="shield" size={13} />
+      IA descartada · mostramos o trecho
+    </span>
   );
 };
 
-const StructuredAnswer = ({ ask, onOpenSource }: { ask: AskResult; onOpenSource?: MessageBubbleProps['onOpenSource'] }) => {
+/** Por que o texto da IA ficou de fora: o motivo em português e, nos detalhes, o código e o que o backend anotou. */
+const DiscardNotice = ({ ask }: { ask: AskResult }) => {
+  const modelLimits = ask.limitations.filter((item) => MODEL_LIMITATION.test(item));
+  const model = ask.answer_model;
+  const lead =
+    ask.answer_discard_reason === 'provider_error'
+      ? model ? `O ${model} não respondeu.` : 'A IA não respondeu.'
+      : `O texto ${model ? `do ${model}` : 'da IA'} não passou na conferência com os trechos.`;
+  return (
+    <section className="msg__discard" aria-label="Por que a IA foi descartada">
+      <GlyphBadge name="shield" size={32} tone="warn" />
+      <div className="msg__discard-body">
+        <h4 className="msg__discard-why">{discardText(ask.answer_discard_reason)}</h4>
+        <p>{lead} A resposta acima são frases das suas notas, cada uma com a fonte.</p>
+        <details className="msg__details">
+          <summary>
+            <Glyph name="code" size={13} />
+            Detalhes técnicos
+            <Glyph name="chev" size={13} strokeWidth={2} className="msg__details-chev" />
+          </summary>
+          <div className="mono">
+            <div className="msg__details-code">{ask.answer_discard_reason ?? 'sem código'}</div>
+            {modelLimits.map((item) => (
+              <div key={item}>{item}</div>
+            ))}
+          </div>
+        </details>
+      </div>
+    </section>
+  );
+};
+
+const StructuredAnswer = ({ ask, onOpenSource, during }: { ask: AskResult; onOpenSource?: MessageBubbleProps['onOpenSource']; during?: ReactNode }) => {
   const { claims, sources, support } = useSources(ask);
   const limits = ask.limitations.filter((item) => !MODEL_LIMITATION.test(item));
   const [hl, setHl] = useState<number | null>(null);
@@ -304,7 +319,7 @@ const StructuredAnswer = ({ ask, onOpenSource }: { ask: AskResult; onOpenSource?
       : withRefs
         ? splitRefs(ask.answer ?? '', refOf).map((part) => (typeof part === 'string' ? part : ` [${part.ref + 1}]`)).join('')
         : ask.answer ?? '',
-    sources.length ? `\n\nFontes:\n${sources.map((s, i) => `[${i + 1}] ${s.source_path ?? s.note_id} (${s.char_start}–${s.char_end})`).join('\n')}` : '',
+    sources.length ? `\n\nFontes:\n${sources.map((s, i) => `[${i + 1}] ${s.source_path ? shortPath(s.source_path) : s.note_id} (${s.char_start}–${s.char_end})`).join('\n')}` : '',
   ].join('');
 
   return (
@@ -317,6 +332,7 @@ const StructuredAnswer = ({ ask, onOpenSource }: { ask: AskResult; onOpenSource?
             · a partir de {noteCount} {noteCount === 1 ? 'nota' : 'notas'}
           </span>
         )}
+        <AnswerSeal ask={ask} />
       </div>
 
       <div className="msg__answer">
@@ -343,6 +359,10 @@ const StructuredAnswer = ({ ask, onOpenSource }: { ask: AskResult; onOpenSource?
         </div>
       )}
 
+      {during}
+
+      {isDiscarded(ask) && <DiscardNotice ask={ask} />}
+
       {sources.length > 0 && (
         <ol className="msg__sources" aria-label="Fontes">
           {sources.map((source, i) => (
@@ -368,7 +388,7 @@ const StructuredAnswer = ({ ask, onOpenSource }: { ask: AskResult; onOpenSource?
               <div className="msg__source-body">
                 <div className="msg__source-title">
                   <button type="button" className="msg__source-open" aria-label={`Abrir ${noteTitle(source)} no trecho citado`}>
-                    {noteTitle(source)}
+                    <NoteTitle text={noteTitle(source)} />
                     <ExternalIcon size={12} />
                   </button>
                 </div>
@@ -392,31 +412,67 @@ const StructuredAnswer = ({ ask, onOpenSource }: { ask: AskResult; onOpenSource?
       )}
 
       {limits.length > 0 && (
-        <div className="msg__limits">
-          <AlertTriangleIcon size={15} />
+        <section className="msg__limits" aria-label={limits.length === 1 ? 'Limitação' : 'Limitações'}>
+          <GlyphBadge name="info" size={28} tone="muted" />
           <div>
             <b>{limits.length === 1 ? 'Limitação' : 'Limitações'}</b>
             {limits.map((item) => <p key={item}>{item}</p>)}
           </div>
-        </div>
+        </section>
       )}
 
-      <AnswerFooter ask={ask} />
       <AnswerMeta ask={ask} copyText={copyText} />
     </>
   );
 };
 
-const MessageBubble = ({ message, onRetry, onOpenSource }: MessageBubbleProps) => {
+/** A resposta veio com a indexação no meio: diz quanto já estava no corpus e, terminado o job, oferece perguntar de novo. */
+const DuringIndexing = ({ ask, indexing, running, onRetry }: {
+  ask: AskResult;
+  indexing: NonNullable<MessageData['indexing']>;
+  running: boolean;
+  onRetry?: MessageBubbleProps['onRetry'];
+}) => {
+  const { ready, total } = indexing;
+  const pct = total > 0 ? Math.min(100, (ready / total) * 100) : 0;
+  return (
+    <section className={`msg__during${running ? '' : ' msg__during--done'}`} aria-label={running ? 'Indexação em andamento' : 'Indexação terminada'}>
+      <GlyphBadge name={running ? 'layers' : 'checkCircle'} size={32} tone={running ? 'accent' : 'ok'} />
+      <div className="msg__during-text">
+        <b>{running ? 'Respondida durante a indexação' : 'A indexação terminou'}</b>
+        <p>
+          {running
+            ? `${ready} de ${total} arquivos desta pasta já estavam no corpus. A resposta pode mudar quando o resto entrar.`
+            : `Esta resposta usou ${ready} de ${total} arquivos. Pergunte de novo para buscar no corpus completo.`}
+        </p>
+        <span className="msg__during-track" aria-hidden="true">
+          <span className="msg__during-fill" style={{ width: `${running ? pct : 100}%` }} />
+        </span>
+      </div>
+      {!running && onRetry && (
+        <button type="button" className="msg__btn pop" onClick={() => onRetry(ask.query, ask.strategy === 'lexical' || ask.strategy === 'vector' ? ask.strategy : 'hybrid')}>
+          <Glyph name="refresh" size={14} />
+          Perguntar de novo
+        </button>
+      )}
+    </section>
+  );
+};
+
+const MessageBubble = ({ message, onRetry, onOpenSource, runningJobId = null }: MessageBubbleProps) => {
   if (message.role === 'user') {
     return (
       <article className="msg msg--user fade-in" aria-label="Sua pergunta">
+        <CopyAction text={message.content} ariaLabel="Copiar pergunta" className="msg__prompt-copy" />
         <div className="msg__bubble">{message.content}</div>
       </article>
     );
   }
 
-  const { ask, retry } = message;
+  const { ask, retry, indexing } = message;
+  const during = ask && indexing
+    ? <DuringIndexing ask={ask} indexing={indexing} running={indexing.jobId === runningJobId} onRetry={onRetry} />
+    : null;
   return (
     <article className="msg msg--ai fade-in" aria-label="Resposta">
       {ask?.no_answer ? (
@@ -426,10 +482,11 @@ const MessageBubble = ({ message, onRetry, onOpenSource }: MessageBubbleProps) =
             <b>Sem resposta</b>
           </div>
           <NoAnswer ask={ask} onRetry={onRetry} />
+          {during}
           <AnswerMeta ask={ask} />
         </>
       ) : ask ? (
-        <StructuredAnswer ask={ask} onOpenSource={onOpenSource} />
+        <StructuredAnswer ask={ask} onOpenSource={onOpenSource} during={during} />
       ) : (
         <>
           <div className="msg__head">

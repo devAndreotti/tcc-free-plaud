@@ -87,7 +87,7 @@ def test_structure_document_falls_back_to_filename_for_pdf_with_salutation_and_s
             'Atenciosamente,\n'
             'Ricardo Andreotti Gonçalves.\n'
             'Contato:\n'
-            'devandreotti@gmail.com\n'
+            'pessoa@example.com\n'
         ),
     )
 
@@ -105,7 +105,7 @@ def test_structure_document_prefers_resume_heading_over_contact_preamble_in_pdf(
         raw_text=(
             'RICARDO ANDREOTTI GONÇALVES\n'
             'Desenvolvedor Full Stack | Sorocaba - SP\n'
-            '(15) 98188-8676 | devandreotti@gmail.com\n'
+            '(11) 90000-0000 | pessoa@example.com\n'
             'Linkedin | Github | Portfólio\n\n'
             'RESUMO PROFISSIONAL\n'
             'Estudante de Ciência da Computação com sólida base em desenvolvimento web e experiência prática em Python, React e automação.\n'

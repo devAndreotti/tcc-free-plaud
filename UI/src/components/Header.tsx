@@ -2,6 +2,10 @@ import { useState } from 'react';
 import { GraphIcon, PlusIcon, XIcon } from './Icons';
 import SettingsModal, { type SettingsTab } from './SettingsModal';
 import { VaultGlyph } from './VaultGlyph';
+import ConversationSearch from './ConversationSearch';
+import ExportMenu from './ExportMenu';
+import type { ExportChoice } from '../lib/conversationExport';
+import type { MessageData } from './MessageBubble';
 import type { Vault } from '../services/bridge';
 
 // Dados de uma aba aberta
@@ -28,6 +32,11 @@ interface HeaderProps {
   onOpenQueue: () => void;
   isGraphPanelOpen: boolean;
   onToggleGraphPanel: () => void;
+  /** Mensagens de cada aba, para a busca nas conversas. */
+  tabMessages: Record<string, MessageData[]>;
+  /** Exporta a aba ativa no formato escolhido; o botão só aparece quando `canExport` for verdadeiro. */
+  onExportTab: (format: ExportChoice, includeSources: boolean) => void;
+  canExport: boolean;
 }
 
 // Ícone de mensagem de chat para a aba
@@ -63,6 +72,9 @@ const Header = ({
   onOpenQueue,
   isGraphPanelOpen,
   onToggleGraphPanel,
+  tabMessages,
+  onExportTab,
+  canExport,
 }: HeaderProps) => {
   // Aba em edição do nome (duplo clique): Enter ou sair do campo salva, Esc cancela.
   const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
@@ -146,6 +158,12 @@ const Header = ({
 
         {/* Área vazia após as abas — droppable / espaço livre */}
         <div className="tab-bar__spacer" aria-hidden="true" />
+
+        {/* Busca nas conversas abertas */}
+        <ConversationSearch tabs={tabs} tabMessages={tabMessages} onSelectTab={onSelectTab} />
+
+        {/* Exportar a aba ativa (só com mensagens) */}
+        {canExport && <ExportMenu onExport={onExportTab} />}
 
         {/* Botão fixo de Grafos — visível apenas com o painel fechado */}
         {!isGraphPanelOpen && (

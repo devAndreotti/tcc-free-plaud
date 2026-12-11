@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MarkdownNode } from './vaultGraph';
-import { buildGraph, fitCamera, pathToRoot, tick, visibleLinks } from './vaultGraph';
+import { buildGraph, fitCamera, pathToRoot, pendingNodeId, tick, visibleLinks } from './vaultGraph';
 
 const note = (path: string): MarkdownNode => ({
   id: path,
@@ -50,6 +50,31 @@ describe('vaultGraph (regressão do grafo bagunçado)', () => {
     }
   });
 
+  it('regressao: nota que chega durante a indexação nasce ao lado da sua pasta, não no centro', () => {
+    const first = buildGraph([note('A/x.md'), note('B/y.md')], 400, 400);
+    // A pasta A já foi para longe do centro (a física espalha o desenho)
+    const folderA = first.nodes.find((n) => n.id === 'dir:A')!;
+    folderA.x = 330;
+    folderA.y = 70;
+    const grown = buildGraph([note('A/x.md'), note('B/y.md'), note('A/nova.md')], 400, 400, first.nodes);
+    const fresh = grown.nodes.find((n) => n.id === 'A/nova.md')!;
+    expect(Math.hypot(fresh.x - 330, fresh.y - 70)).toBeLessThanOrEqual(14.01);
+  });
+
+  it('arquivo pendente fica marcado e, gravado, a nota nasce exatamente onde o tracejado estava', () => {
+    const pendingNote = { ...note('A/nova.md'), id: pendingNodeId('A/nova.md'), pending: true };
+    const first = buildGraph([note('A/x.md'), pendingNote], 400, 400);
+    const pendente = first.nodes.find((n) => n.id === pendingNote.id)!;
+    expect(pendente.pending).toBe(true);
+    pendente.x = 321;
+    pendente.y = 123;
+
+    const gravada = buildGraph([note('A/x.md'), { ...note('A/nova.md'), id: 'nota-de-verdade' }], 400, 400, first.nodes);
+    const nota = gravada.nodes.find((n) => n.id === 'nota-de-verdade')!;
+    expect([nota.x, nota.y]).toEqual([321, 123]);
+    expect(nota.pending).toBeUndefined();
+  });
+
   it('posições iniciais são determinísticas e nenhum nó nasce sobre outro', () => {
     const vault = [note('A/x.md'), note('A/y.md'), note('B/z.md'), note('raiz.md')];
     const a = buildGraph(vault, 400, 400).nodes;
@@ -77,6 +102,19 @@ describe('vaultGraph (regressão do grafo bagunçado)', () => {
 });
 
 describe('vaultGraph.tick (regressão da física)', () => {
+  it('nó preso (arrastado) não se move, e a nota ligada a ele vem até ele', () => {
+    const { nodes, edges } = buildGraph([note('P/a.md'), note('P/b.md')], 400, 400);
+    const pasta = nodes.find((n) => n.kind === 'folder' && n.label === 'P')!;
+    const nota = nodes.find((n) => n.id === 'P/a.md')!;
+    pasta.fixed = true;
+    pasta.x = 900;
+    pasta.y = 900;
+    const antes = Math.hypot(nota.x - 900, nota.y - 900);
+    for (let i = 0; i < 200; i++) tick(nodes, edges, 200, 200);
+    expect([pasta.x, pasta.y]).toEqual([900, 900]);
+    expect(Math.hypot(nota.x - 900, nota.y - 900)).toBeLessThan(antes / 2);
+  });
+
   it('converge: notas ficam perto da sua pasta, nada vira NaN e a velocidade tem teto', () => {
     const vault = Array.from({ length: 40 }, (_, i) => note(`P${i % 4}/n${i}.md`));
     const { nodes, edges } = buildGraph(vault, 400, 400);

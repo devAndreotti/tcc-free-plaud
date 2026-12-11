@@ -110,13 +110,13 @@ Correcao adotada neste handoff:
 Vault de origem:
 
 ```text
-C:\Users\ricar\OneDrive\Documentos\Obsidian Vault\Obsidian-Core
+C:\Users\usuario\OneDrive\Documentos\Obsidian Vault\Obsidian-Core
 ```
 
 Slice inicial obrigatoria:
 
 ```text
-C:\Users\ricar\OneDrive\Documentos\Obsidian Vault\Obsidian-Core\Área de TI\Estudos\Cisco
+C:\Users\usuario\OneDrive\Documentos\Obsidian Vault\Obsidian-Core\Área de TI\Estudos\Cisco
 ```
 
 Arquivos obrigatorios para validacao inicial:

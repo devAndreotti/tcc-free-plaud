@@ -12,6 +12,7 @@ import {
   type VaultMutationResult,
   type VaultPatch,
 } from '../services/bridge';
+import { CORPUS_PROGRESS_EVENT } from '../lib/corpusEvents';
 import { VAULT_SWITCHED_EVENT, VaultsContext, type VaultsState } from './VaultsContextObject';
 
 export const CORPUS_CHANGED_EVENT = 'escolio:corpus-changed';
@@ -26,11 +27,14 @@ const failed = (err: unknown): VaultMutationResult => ({
 export function VaultsProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [list, setList] = useState<VaultList>(EMPTY_LIST);
   const [version, setVersion] = useState(0);
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       setList(await bridge.listVaults());
+      setLoaded(true);
     } catch (err) {
+      setLoaded(true);
       console.error('[vaults] Erro ao listar vaults:', err);
     }
   }, []);
@@ -41,7 +45,12 @@ export function VaultsProvider({ children }: Readonly<{ children: ReactNode }>) 
     // Indexar ou remover pastas muda as contagens (notas e pastas) mostradas no seletor e na aba Vaults.
     const onCorpusChanged = () => void refresh();
     window.addEventListener(CORPUS_CHANGED_EVENT, onCorpusChanged);
-    return () => window.removeEventListener(CORPUS_CHANGED_EVENT, onCorpusChanged);
+    // Cada lote gravado pelo job da Fila já muda as contagens.
+    window.addEventListener(CORPUS_PROGRESS_EVENT, onCorpusChanged);
+    return () => {
+      window.removeEventListener(CORPUS_CHANGED_EVENT, onCorpusChanged);
+      window.removeEventListener(CORPUS_PROGRESS_EVENT, onCorpusChanged);
+    };
   }, [refresh]);
 
   const announceSwitch = useCallback(() => {
@@ -120,13 +129,14 @@ export function VaultsProvider({ children }: Readonly<{ children: ReactNode }>) 
       vaults: list.vaults,
       active: list.vaults.find((vault) => vault.id === list.active) ?? null,
       version,
+      loaded,
       refresh,
       select,
       create,
       update,
       remove,
     }),
-    [list, version, refresh, select, create, update, remove]
+    [list, version, loaded, refresh, select, create, update, remove]
   );
 
   return <VaultsContext.Provider value={value}>{children}</VaultsContext.Provider>;

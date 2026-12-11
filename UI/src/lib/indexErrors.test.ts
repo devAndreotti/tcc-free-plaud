@@ -29,12 +29,12 @@ describe('indexErrors (falhas da Fila em linguagem de usuário)', () => {
   });
 
   it('mostra o arquivo e a pasta relativa à pasta indexada', () => {
-    const root = String.raw`C:\Users\ricar\Obsidian Vault\Obsidian-Core`;
-    expect(splitIssuePath(String.raw`C:\Users\ricar\Obsidian Vault\Obsidian-Core\Templates\Mensal.md`, root)).toEqual({
+    const root = String.raw`C:\Users\usuario\Obsidian Vault\Obsidian-Core`;
+    expect(splitIssuePath(String.raw`C:\Users\usuario\Obsidian Vault\Obsidian-Core\Templates\Mensal.md`, root)).toEqual({
       name: 'Mensal.md',
       folder: 'Obsidian-Core › Templates',
     });
-    expect(splitIssuePath(String.raw`c:\users\ricar\obsidian vault\obsidian-core\Nota.md`, root).folder).toBe('Obsidian-Core');
+    expect(splitIssuePath(String.raw`c:\users\usuario\obsidian vault\obsidian-core\Nota.md`, root).folder).toBe('Obsidian-Core');
     expect(splitIssuePath('D:/outro/lugar/x.md', root)).toEqual({ name: 'x.md', folder: 'D: › outro › lugar' });
   });
 });

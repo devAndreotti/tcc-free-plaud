@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import './App.css';
 
 import Header, { type Tab } from './components/Header';
@@ -14,11 +14,16 @@ import GraphPanel from './components/GraphPanel';
 import NotesPanel from './components/NotesPanel';
 import BenchmarkPanel from './components/BenchmarkPanel';
 import QueuePanel from './components/QueuePanel';
-import { bridge, type AskResult, type AskStage, type AskStrategy, type BackendSettings, type CorpusRoot } from './services/bridge';
+import { bridge, type AskResult, type AskStage, type AskStrategy, type BackendSettings, type CorpusRoot, type IndexJobSnapshot } from './services/bridge';
 import { VaultsProvider } from './contexts/VaultsContext';
 import { useVaults } from './hooks/useVaults';
 import { QueueProvider } from './contexts/QueueContext';
+import { useQueueContext } from './hooks/useQueueContext';
 import { fromSavedConversations, toSavedConversations, type ConversationSnapshot } from './lib/conversations';
+import { buildConversationExport, conversationFileName, conversationTitle, printConversation, type ExportChoice } from './lib/conversationExport';
+import { buildPromptHistory } from './hooks/usePromptHistory';
+import NoChatsScreen from './components/NoChatsScreen';
+import AppToast from './components/AppToast';
 
 // Gera ID único para mensagens e abas
 const generateId = () =>
@@ -30,6 +35,26 @@ const ASK_POLL_MS = 150;
 const WARM_INTERVAL_MS = 4 * 60 * 1000;
 // Prazo de uma pergunta em streaming: passa do limite de 300 s do provedor, então só estoura se o backend travar.
 const STREAM_DEADLINE_MS = 6 * 60 * 1000;
+const RECENT_CLOSED_LIMIT = 3;
+// Tempo para desfazer o fechamento de uma aba, e de avisos como "Conversa exportada".
+const UNDO_MS = 8000;
+const NOTICE_MS = 4000;
+
+// Aba fechada com mensagens: guarda o que é preciso para desfazer o fechamento.
+interface ClosedTab {
+  tab: Tab;
+  index: number;
+  messages: MessageData[];
+  draft?: string;
+  wasActive: boolean;
+}
+
+/** Quanto da pasta em indexação já está no corpus (gravadas + inalteradas); sem job ou ainda sem total, nada a avisar. */
+const indexingSnapshot = (job: IndexJobSnapshot | null | undefined): MessageData['indexing'] => {
+  const progress = job?.status === 'running' ? job.progress : null;
+  if (!job || !progress || progress.total_found <= 0) return undefined;
+  return { jobId: job.job_id, ready: progress.committed_count + progress.unchanged_count, total: progress.total_found };
+};
 
 const isAskStrategy = (value: unknown): value is AskStrategy =>
   value === 'hybrid' || value === 'vector' || value === 'lexical';
@@ -123,8 +148,16 @@ const readStoredSourceRoot = (): string | null => {
 };
 
 function AppContent() {
+  // Job da Fila: a resposta dada com ele rodando diz quanto do corpus já estava lá.
+  const { job } = useQueueContext();
+  const jobRef = useRef(job);
+  useEffect(() => {
+    jobRef.current = job;
+  }, [job]);
+  const runningJobId = job?.status === 'running' ? job.job_id : null;
+
   // Conversas em memória; cada aba é de uma vault e mostra o ícone e a cor dela.
-  const { vaults, active: activeVault, version: vaultVersion, select: selectVault } = useVaults();
+  const { vaults, active: activeVault, version: vaultVersion, select: selectVault, loaded: vaultsLoaded } = useVaults();
   const vaultKey = activeVault ? activeVault.id : '';
   const vaultIds = vaults.map((vault) => vault.id);
   const vaultsKey = `${vaultKey}|${vaultIds.join('|')}`;
@@ -283,6 +316,13 @@ function AppContent() {
   const activeProgress = activeTabId ? askProgress[activeTabId] : undefined;
   // Rascunho de cada aba (o que foi digitado e ainda não foi enviado). Também fica fora do ChatState.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // Conversas fechadas nesta sessão: a tela sem chats oferece reabrir.
+  const [recentClosed, setRecentClosed] = useState<{ tab: Tab; messages: MessageData[] }[]>([]);
+  // Aba fechada há pouco (desfazer por 8 s) e aviso de exportação.
+  const [closedTab, setClosedTab] = useState<ClosedTab | null>(null);
+  const [notice, setNotice] = useState<{ id: string; message: string; tone: 'ok' | 'erro' } | null>(null);
+  const dismissClosedTab = useCallback(() => setClosedTab(null), []);
+  const dismissNotice = useCallback(() => setNotice(null), []);
   // Pergunta em andamento de cada aba, para o botão Parar.
   const askRunsRef = useRef<Record<string, AskRun>>({});
 
@@ -308,6 +348,14 @@ function AppContent() {
   // Fecha uma aba; limpa seu estado (rascunho incluído) e ativa a vizinha
   const handleCloseTab = useCallback(
     (id: string) => {
+      // Aba com mensagens fica guardada por 8 s para "Desfazer"; aba vazia fecha sem aviso.
+      const messages = chat.tabMessages[id] ?? [];
+      const index = chat.tabs.findIndex((t) => t.id === id);
+      if (messages.length > 0 && index >= 0) {
+        const closing = { tab: chat.tabs[index], messages };
+        setRecentClosed((recent) => [closing, ...recent.filter((item) => item.tab.id !== id)].slice(0, RECENT_CLOSED_LIMIT));
+        setClosedTab({ tab: chat.tabs[index], index, messages, draft: drafts[id], wasActive: id === chat.activeTabId });
+      }
       setDrafts((prev) => withoutKey(prev, id));
       setChat((c) => {
         const tabMessages = withoutKey(c.tabMessages, id);
@@ -320,12 +368,29 @@ function AppContent() {
         return { ...c, tabs: next, activeTabId: newActive, tabMessages, tabTyping };
       });
     },
-    [setChat]
+    [chat, drafts, setChat]
   );
 
-  // Abre nova aba de chat na vault ativa e a torna ativa
-  const handleNewTab = useCallback(() => {
-    const newTab = newChatTab(vaultKey);
+  // Desfaz o fechamento: a aba volta à posição, com mensagens e rascunho, e o arquivo de conversas é gravado de novo.
+  const handleUndoClose = useCallback(() => {
+    if (!closedTab) return;
+    const { tab, index, messages, draft, wasActive } = closedTab;
+    setChat((c) => {
+      if (c.tabs.some((t) => t.id === tab.id)) return c;
+      const tabs = [...c.tabs];
+      tabs.splice(Math.min(index, tabs.length), 0, tab);
+      const activeTabId = wasActive || c.activeTabId === null ? tab.id : c.activeTabId;
+      return { ...c, tabs, tabMessages: { ...c.tabMessages, [tab.id]: messages }, activeTabId };
+    });
+    if (draft !== undefined) setDrafts((prev) => ({ ...prev, [tab.id]: draft }));
+    setRecentClosed((recent) => recent.filter((item) => item.tab.id !== tab.id));
+    setClosedTab(null);
+    setWorkspaceView('chat');
+  }, [closedTab, setChat]);
+
+  // Abre nova aba de chat numa vault (a aba leva a vault junto) e a torna ativa
+  const handleNewChatIn = useCallback((vaultId: string) => {
+    const newTab = newChatTab(vaultId);
     setChat((c) => ({
       ...c,
       tabs: [...c.tabs, newTab],
@@ -333,7 +398,66 @@ function AppContent() {
       activeTabId: newTab.id,
     }));
     setWorkspaceView('chat');
-  }, [vaultKey, setChat]);
+  }, [setChat]);
+
+  const handleNewTab = useCallback(() => handleNewChatIn(vaultKey), [handleNewChatIn, vaultKey]);
+
+  // Ctrl+T abre uma conversa de qualquer tela
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 't') {
+        event.preventDefault();
+        handleNewTab();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleNewTab]);
+
+  // Nota de outra vault, vinda do grafo de todas as vaults: troca de vault antes de abrir.
+  const handleOpenVaultNote = useCallback(async (vaultId: string, noteId: string) => {
+    if (vaultId !== activeVault?.id) await selectVault(vaultId);
+    handleOpenNote(noteId);
+  }, [activeVault?.id, selectVault, handleOpenNote]);
+
+  // Volta a uma conversa fechada nesta sessão, com as mensagens dela
+  const handleReopenClosed = useCallback((chatId: string) => {
+    const closed = recentClosed.find((item) => item.tab.id === chatId);
+    if (!closed) return;
+    setChat((c) => ({
+      ...c,
+      tabs: [...c.tabs, closed.tab],
+      tabMessages: { ...c.tabMessages, [closed.tab.id]: closed.messages },
+      activeTabId: closed.tab.id,
+    }));
+    setRecentClosed((recent) => recent.filter((item) => item.tab.id !== chatId));
+    setClosedTab((current) => (current?.tab.id === chatId ? null : current));
+    setWorkspaceView('chat');
+  }, [recentClosed, setChat]);
+
+  // Exporta a aba ativa como Markdown: diálogo de salvar no desktop, download no navegador.
+  const promptHistory = useMemo(
+    () => buildPromptHistory(tabs.map((tab) => tab.id), activeTab?.id, tabMessages),
+    [tabs, activeTab?.id, tabMessages],
+  );
+
+  const handleExportTab = useCallback(async (format: ExportChoice, includeSources: boolean) => {
+    if (!activeTab) return;
+    const title = conversationTitle(activeTab.label, activeMessages);
+    const input = { title, messages: activeMessages, exportedAt: new Date(), includeSources };
+    try {
+      if (format === 'pdf') {
+        printConversation(input);
+        return;
+      }
+      const saved = await bridge.saveTextFile(conversationFileName(title, format), buildConversationExport(format, input));
+      if (saved) setNotice({ id: generateId(), message: 'Conversa exportada', tone: 'ok' });
+    } catch (error) {
+      console.error('[App] Não foi possível exportar a conversa:', error);
+      const reason = error instanceof Error ? error.message : String(error);
+      setNotice({ id: generateId(), message: `Não foi possível exportar a conversa: ${reason}`, tone: 'erro' });
+    }
+  }, [activeTab, activeMessages]);
 
   // Anexa à conversa da aba (na vault dela, mesmo depois de trocar de vault)
   const appendMessage = useCallback((tabId: string, message: MessageData) => {
@@ -406,6 +530,8 @@ function AppContent() {
       const run: AskRun = { stopped: false };
       askRunsRef.current[tabId] = run;
       updateTab(tabId, (c) => ({ ...c, tabTyping: { ...c.tabTyping, [tabId]: true } }));
+      // O corpus que esta pergunta enxerga: a busca roda agora, com o que o job já gravou.
+      const indexing = indexingSnapshot(jobRef.current);
       try {
         const ask = (await bridge.supportsAskStreaming())
           ? await streamAsk(tabId, run, text, askStrategy, askSourceRoot)
@@ -417,6 +543,7 @@ function AppContent() {
           content: ask.answer ?? '',
           timestamp: new Date(),
           ask,
+          indexing,
         });
       } catch (error) {
         if (run.stopped) return;
@@ -481,7 +608,6 @@ function AppContent() {
 
   return (
     <>
-      <QueueProvider>
         {/* Layout raiz: sidebar à esquerda + coluna de conteúdo à direita */}
         <div className="app" id="app-root">
           {/* Barra lateral esquerda */}
@@ -509,6 +635,9 @@ function AppContent() {
               onOpenQueue={openQueueFromSettings}
               isGraphPanelOpen={isGraphPanelOpen}
               onToggleGraphPanel={handleToggleGraphPanel}
+              tabMessages={tabMessages}
+              onExportTab={handleExportTab}
+              canExport={workspaceView === 'chat' && hasMessages}
             />
 
             {conversasIlegiveis && (
@@ -522,7 +651,7 @@ function AppContent() {
 
             {workspaceView === 'benchmark' && <BenchmarkPanel />}
 
-            {workspaceView === 'queue' && <QueuePanel onOpenSettings={openSettings} />}
+            {workspaceView === 'queue' && <QueuePanel onOpenSettings={openSettings} onAsk={() => navigate('chat')} />}
 
             {workspaceView === 'chat' && activeTab?.type === 'chat' && (
               <main
@@ -540,28 +669,34 @@ function AppContent() {
                     aria-live="polite"
                   >
                     {activeMessages.map((message) => (
-                      <MessageBubble key={message.id} message={message} onRetry={handleRetry} onOpenSource={handleOpenNote} />
+                      <MessageBubble key={message.id} message={message} onRetry={handleRetry} onOpenSource={handleOpenNote} runningJobId={runningJobId} />
                     ))}
 
                     {/* Indicador de digitação da aba ativa */}
-                    {isTyping && <TypingIndicator stage={activeProgress?.stage} partial={activeProgress?.partial} model={answerConfig?.model ?? undefined} />}
+                    {isTyping && <TypingIndicator stage={activeProgress?.stage} partial={activeProgress?.partial} model={answerConfig?.model ?? undefined} provider={answerConfig?.provider} />}
 
                     {/* Âncora de scroll para o final */}
                     <div ref={messagesEndRef} aria-hidden="true" />
                   </div>
                 ) : (
-                  <WelcomeScreen vault={activeVault} onOpenQueue={() => navigate('queue')} />
+                  <WelcomeScreen vault={activeVault} loading={vaultsLoaded === false && !activeVault} onOpenQueue={() => navigate('queue')} />
                 )}
               </main>
             )}
 
             {/* Estado vazio: nenhuma aba aberta */}
             {workspaceView === 'chat' && !activeTab && (
-              <main className="main main--empty" id="main-content">
-                <div className="empty-state">
-                  <p className="empty-state__text">Nenhuma aba aberta.</p>
-                </div>
-              </main>
+              <NoChatsScreen
+                vaults={vaults}
+                recent={recentClosed.map(({ tab }) => ({
+                  id: tab.id,
+                  label: tab.label,
+                  vaultName: vaults.find((vault) => vault.id === tab.vaultId)?.name ?? null,
+                }))}
+                onNewChat={handleNewChatIn}
+                onReopen={handleReopenClosed}
+                onOpenQueue={() => setWorkspaceView('queue')}
+              />
             )}
 
             {/* Input de mensagem (visível apenas com aba de chat ativa) */}
@@ -582,14 +717,22 @@ function AppContent() {
                 vault={activeVault}
                 vaults={vaults}
                 onVaultChange={(vaultId) => void selectVault(vaultId)}
+                promptHistory={promptHistory}
               />
             )}
           </div>
 
           {/* Painel lateral de grafos — expande à direita do conteúdo */}
-          <GraphPanel isOpen={isGraphPanelOpen} onToggle={handleToggleGraphPanel} onOpenNote={handleOpenNote} />
+          <GraphPanel isOpen={isGraphPanelOpen} onToggle={handleToggleGraphPanel} onOpenVaultNote={(vaultId, noteId) => void handleOpenVaultNote(vaultId, noteId)} onAskVault={handleNewChatIn} onOpenNote={handleOpenNote} />
         </div>
-      </QueueProvider>
+
+        {/* Avisos de rodapé: aba fechada (com Desfazer) e resultado da exportação, empilhados */}
+        {closedTab && (
+          <AppToast key={closedTab.tab.id} message="Conversa fechada" tone="ok" actionLabel="Desfazer" onAction={handleUndoClose} onDismiss={dismissClosedTab} durationMs={UNDO_MS} />
+        )}
+        {notice && (
+          <AppToast key={notice.id} message={notice.message} tone={notice.tone} raised={closedTab !== null} onDismiss={dismissNotice} durationMs={NOTICE_MS} />
+        )}
     </>
   );
 }
@@ -597,7 +740,9 @@ function AppContent() {
 function App() {
   return (
     <VaultsProvider>
-      <AppContent />
+      <QueueProvider>
+        <AppContent />
+      </QueueProvider>
     </VaultsProvider>
   );
 }
