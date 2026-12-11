@@ -117,7 +117,7 @@ pipeline/pyproject.toml e UI/package.json. Itens sem arquivo de origem estao mar
 |                | SonarCloud                  | SonarSource scan action @v8    | quality-gate.yml |
 |                | Docker                      | Apenas o gate (script Node);   | scripts/         |
 |                |                             | nenhum Dockerfile no repo      | docker-gate.cjs  |
-|                | GitHub Actions              | runner self-hosted (ostg02)    | quality-gate.yml |
+|                | GitHub Actions              | runner self-hosted (vps)    | quality-gate.yml |
 +----------------+-----------------------------+--------------------------------+------------------+
 
 2.2 Observacoes sobre a stack

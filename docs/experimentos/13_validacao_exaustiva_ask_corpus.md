@@ -23,7 +23,7 @@ Approved with adjustments.
 ## Ambiente
 
 - Branch: `feat/corpus-index-and-ask`
-- Vault Obsidian: `C:\Users\ricar\OneDrive\Documentos\Obsidian Vault\Obsidian-Core`
+- Vault Obsidian: `C:\Users\usuario\OneDrive\Documentos\Obsidian Vault\Obsidian-Core`
 - Arquivos no vault:
   - `.md`: 470
   - `.pdf`: 0
@@ -32,8 +32,8 @@ Approved with adjustments.
   - PDFs de controle adicionados na copia: 2
   - PDFs locais de amostra copiados: 2
 - Artefatos temporarios:
-  - `C:\Users\ricar\AppData\Local\Temp\free-plaud-exhaustive-corpus-yck6cgu8`
-  - `C:\Users\ricar\AppData\Local\Temp\free-plaud-cli-exhaustive-f540db1f621b4846a4c99654f74d1281`
+  - `C:\Users\usuario\AppData\Local\Temp\free-plaud-exhaustive-corpus-yck6cgu8`
+  - `C:\Users\usuario\AppData\Local\Temp\free-plaud-cli-exhaustive-f540db1f621b4846a4c99654f74d1281`
 
 ## Bateria executada
 

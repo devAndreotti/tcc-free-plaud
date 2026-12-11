@@ -16,7 +16,7 @@ Objetivo: resolver dois problemas reais medidos no vault Obsidian:
 Fonte medida:
 
 ```text
-C:\Users\ricar\OneDrive\Documentos\Obsidian Vault\Obsidian-Core
+C:\Users\usuario\OneDrive\Documentos\Obsidian Vault\Obsidian-Core
 ```
 
 Descoberta:
@@ -482,7 +482,7 @@ Smoke no vault real, com DB temporario ou collection isolada:
 
 ```powershell
 cd D:\Dev\Repos\Own\tcc-free-plaud\pipeline
-uv run free-plaud corpus validate-folder "C:\Users\ricar\OneDrive\Documentos\Obsidian Vault\Obsidian-Core" --recursive --compare-retrieval
+uv run free-plaud corpus validate-folder "C:\Users\usuario\OneDrive\Documentos\Obsidian Vault\Obsidian-Core" --recursive --compare-retrieval
 ```
 
 Se `validate-folder` nao existir ainda, criar como comando de diagnostico nao destrutivo ou script de teste interno.
