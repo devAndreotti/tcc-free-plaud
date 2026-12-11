@@ -11,12 +11,14 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from escolio.app.config import Settings, get_settings
-from escolio.mcp import ferramentas, sinonimos
-from escolio.providers.embed import get_embedder
-from escolio.retrieval.rerank import reranker_from_settings
-from escolio.storage.vector import LocalVectorStore
+if TYPE_CHECKING:
+    from escolio.app.config import Settings
+    from escolio.mcp import ferramentas
+
+# Os imports pesados (chromadb, torch, o resto do Escólio) ficam dentro das funções: com a máquina ocupada, só eles
+# levavam a partida além dos 30 s que o Claude Code espera pelo `initialize`. Um teste garante que continuem fora.
 
 INSTRUCOES = (
     'Busca nos documentos indexados (specs, docs, notas). Fluxo: buscar_trechos -> ler o que importa (ler_nota para '
@@ -27,6 +29,12 @@ INSTRUCOES = (
 
 
 def contexto_padrao(settings: Settings | None = None) -> ferramentas.Contexto:
+    from escolio.app.config import get_settings
+    from escolio.mcp import ferramentas, sinonimos
+    from escolio.providers.embed import get_embedder
+    from escolio.retrieval.rerank import reranker_from_settings
+    from escolio.storage.vector import LocalVectorStore
+
     settings = settings or get_settings()
     raiz = os.environ.get('ESCOLIO_MCP_RAIZ')
     registro = os.environ.get('ESCOLIO_MCP_REGISTRO') or settings.data_dir / 'mcp' / 'uso.jsonl'
@@ -70,11 +78,15 @@ def criar_servidor(ctx: ferramentas.Contexto | Callable[[], ferramentas.Contexto
         (ex.: "specs/085-procedural-ou-unico"). Devolve `busca_id` e os trechos com caminho e offsets; não gera
         resposta. Guarde o busca_id para `avaliar_busca`.
         """
+        from escolio.mcp import ferramentas
+
         return ferramentas.buscar_trechos(contexto(), consulta, top_k=top_k, pasta=pasta)
 
     @servidor.tool()
     def ler_nota(note_id: str, char_start: int = 0, char_end: int | None = None, busca_id: str | None = None) -> dict:
         """Lê o texto de uma nota (inteira ou de char_start a char_end, até 20 mil caracteres) para ampliar o contexto."""
+        from escolio.mcp import ferramentas
+
         return ferramentas.ler_nota(contexto(), note_id, char_start=char_start, char_end=char_end, busca_id=busca_id)
 
     @servidor.tool()
@@ -90,6 +102,8 @@ def criar_servidor(ctx: ferramentas.Contexto | Callable[[], ferramentas.Contexto
         Em `errado` ou `parcial`, informe note_id_certo se achou a nota por outro caminho; `trecho_certo` é a frase
         exata que respondia. `nao_existe`: o corpus não tem a resposta.
         """
+        from escolio.mcp import ferramentas
+
         return ferramentas.avaliar_busca(
             contexto(), busca_id, resultado, note_id_certo=note_id_certo, trecho_certo=trecho_certo, comentario=comentario
         )

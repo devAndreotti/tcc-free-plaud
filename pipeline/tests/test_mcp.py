@@ -1,5 +1,7 @@
 import asyncio
 import json
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -225,7 +227,7 @@ def _estruturado(resultado) -> dict:
 
 def test_contexto_padrao_le_as_variaveis(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     settings = Settings(data_dir=tmp_path / 'data', vector_store_dir=tmp_path / 'vs', embedding_model='fake-hash')
-    monkeypatch.setattr(servidor, 'get_embedder', lambda *_args, **_kwargs: FakeEmbedder())
+    monkeypatch.setattr('escolio.providers.embed.get_embedder', lambda *_args, **_kwargs: FakeEmbedder())
     monkeypatch.delenv('ESCOLIO_MCP_RAIZ', raising=False)
     monkeypatch.delenv('ESCOLIO_MCP_REGISTRO', raising=False)
     padrao = servidor.contexto_padrao(settings)
@@ -298,3 +300,14 @@ def test_buscar_trechos_usa_os_sinonimos_so_no_lexical(ctx: ferramentas.Contexto
     assert [t['caminho'] for t in ferramentas.buscar_trechos(com, 'gust')['trechos']] == ['docs/vento.md']
     hibrida = replace(ctx, sinonimos=com.sinonimos)
     assert 'docs/vento.md' in [t['caminho'] for t in ferramentas.buscar_trechos(hibrida, 'gust')['trechos']]
+
+
+def test_servidor_sobe_sem_os_imports_pesados() -> None:
+    """A partida só carrega o SDK do MCP: chromadb, torch e a CLI ficam para a primeira busca."""
+    codigo = (
+        'import sys, escolio.mcp.__main__, escolio.mcp.servidor as s; s.criar_servidor(lambda: None); '
+        "print(sorted(m for m in ('chromadb', 'torch', 'sentence_transformers', 'escolio.cli', "
+        "'escolio.corpus.ask') if m in sys.modules))"
+    )
+    saida = subprocess.run([sys.executable, '-c', codigo], capture_output=True, text=True, check=True)
+    assert saida.stdout.strip() == '[]'

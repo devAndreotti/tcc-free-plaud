@@ -65,11 +65,12 @@ claude mcp add --scope user ma-docs \
   -e ESCOLIO_MCP_RAIZ=$D/vista \
   -e ESCOLIO_MCP_INSTRUCOES='Se a pasta da spec tem notes.md, as "Respostas do dono" nele vencem o spec.md.' \
   -e ESCOLIO_MCP_SINONIMOS=$D/repo/scripts/catalogo/sinonimos.json \
-  -- <repo>/pipeline/.venv/bin/escolio mcp serve
+  -- <repo>/pipeline/.venv/bin/python -m escolio.mcp
 ```
 
 - **Modelo de embedding:** use o mesmo da indexação. O servidor responde à conexão na hora e só carrega o modelo na primeira busca (uns 20 s em CPU com a máquina ocupada); as seguintes levam de 0,2 a 0,6 s.
 - **Chame o executável do venv, não `uv run`.** O `uv run` espera a trava do uv, e o timer de sincronização segura essa trava enquanto reindexa. Uma sessão aberta nessa hora passava dos 30 s que o Claude Code espera e ficava sem o MCP (11/12/2026). Pelo venv, o servidor responde ao `initialize` em uns 3 s.
+- **Use `python -m escolio.mcp`, não `escolio mcp serve`.** A CLI importa o Escólio inteiro (chromadb e os outros comandos) antes de responder. Com a máquina a carga 12 em 4 núcleos (Godot e Blender rodando), isso passou dos 30 s de novo (11/12/2026). A entrada `-m` carrega só o SDK do MCP; o resto espera a primeira busca, e um teste garante que continue assim.
 
 ## Sinônimos do repositório
 
