@@ -6,9 +6,33 @@
 
 | Ferramenta | Para quê |
 |---|---|
-| `buscar_trechos(consulta, top_k=6, pasta=None)` | Busca híbrida (BM25 + vetor, RRF; reranker se `ESCOLIO_RERANK_MODEL` estiver definido). Devolve `busca_id` e os trechos com caminho relativo ao repositório, offsets e score. `pasta` restringe a uma subpasta. |
+| `buscar_trechos(consulta, top_k=6, pasta=None)` | Busca híbrida (BM25 + vetor, RRF; reranker se `ESCOLIO_RERANK_MODEL` estiver definido). Devolve `busca_id` e os trechos, **um por nota**, com caminho relativo ao repositório, offsets e score. `pasta` restringe a uma subpasta. Sem `pasta`, pode vir `outras_pastas` (ver "Pastas à parte"). |
 | `ler_nota(note_id, char_start=0, char_end=None, busca_id=None)` | Texto da nota, inteiro ou de um intervalo (até 20 mil caracteres por chamada), para ampliar o contexto de um trecho. |
 | `avaliar_busca(busca_id, resultado, note_id_certo=None, trecho_certo=None, comentario=None)` | O agente diz se a busca serviu: `certo`, `parcial`, `errado` ou `nao_existe`. |
+
+`buscar_trechos` e `ler_nota` são anunciadas como somente leitura e idempotentes (`readOnlyHint`, `idempotentHint`), e `avaliar_busca` como escrita não destrutiva. Sem isso, clientes com política de aprovação "nunca" (o Codex, no primeiro uso real de 11/12/2026) recusavam as duas primeiras chamadas.
+
+## Uma nota por trecho e pastas à parte
+
+Duas mudanças da busca, medidas em 19 perguntas reais sobre o memory-apartment (10 de specs/docs, 3 em português cuja resposta é uma skill em inglês, 6 sobre código). A tabela dá `top1/top5/MRR` do que o agente recebe; em `entre-idiomas` e `codigo` o certo conta se vier em `trechos` ou em `outras_pastas`.
+
+- **Uma nota por trecho.** A busca traz 3 vezes mais trechos que o pedido e fica com o melhor de cada nota. Antes, a mesma nota ocupava várias vagas (numa consulta real do Codex, com `top_k` pequeno, `renovacao.md` veio 3 vezes em 6). Efeito colateral bom: o pool de candidatos deixou de depender do `top_k` e a fusão RRF passou a ver mais candidatos, então `top_k=6` ficou tão bom quanto `top_k=10`.
+- **Pastas à parte** (`ESCOLIO_MCP_SECOES=_codigo,.claude/skills`, subpastas da raiz separadas por vírgula; vazio por padrão). Sem `pasta`, a busca roda também dentro de cada uma e devolve as 5 melhores notas (trecho cortado em 400 caracteres, sem repetir as que já estão em `trechos`) em `outras_pastas`. Vale para o que as specs soterram: as notas do catálogo de classes (curtas) e as skills (em inglês, longas). Não mexe na ordem de `trechos`, então não pode piorar o que já funcionava; o custo é uma busca a mais por pasta (poucos ms depois do modelo carregado). Funciona porque o agente nem sempre passa `pasta`, e a mistura fixa de notas de código dentro da lista principal piorou as perguntas de spec.
+
+| top_k | grupo | antes | depois |
+|---|---|---|---|
+| 6 | specs-docs | 4 / 6 / 0,47 | 6 / 7 / 0,62 |
+| 6 | entre-idiomas | 0 / 2 / 0,18 | 0 / 3 / 0,32 |
+| 6 | codigo | 3 / 3 / 0,53 | 4 / 5 / 0,71 |
+| 6 | total (19) | 7 / 11 / 0,44 | 10 / 15 / 0,60 |
+| 10 | specs-docs | 6 / 6 / 0,62 | 6 / 7 / 0,62 |
+| 10 | entre-idiomas | 0 / 1 / 0,13 | 0 / 1 / 0,26 |
+| 10 | codigo | 3 / 4 / 0,60 | 4 / 5 / 0,71 |
+| 10 | total (19) | 9 / 11 / 0,54 | 10 / 13 / 0,59 |
+
+Com 19 perguntas, uma pergunta a mais ou a menos mexe 5 pontos; os números mostram direção, não precisão. As perguntas de specs que continuam fora (vocabulário: "iluminação global" ↔ VoxelGI, "parado" ↔ idle) não mudaram.
+
+Testado e descartado (não ajudou ou piorou algum grupo): fusão por nota em vez de por trecho e somar os trechos da nota (código caiu de 4 para 0-1 acerto em 1º); lista extra por palavras do título/caminho na fusão; embutir a consulta com sinônimos também no vetor (specs 6 → 4 em 1º); pesos do RRF (1 a 3) e constante k (10 a 60): variação menor que o ruído; reservar 1 a 3 posições fixas da lista principal para notas de código: derrubou specs no top5 (7 → 6); pool maior que 3x (5x e 8x): sem ganho consistente.
 
 ## Medir com o uso real
 

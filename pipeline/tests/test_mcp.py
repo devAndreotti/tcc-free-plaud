@@ -88,6 +88,60 @@ def test_buscar_trechos_restringe_a_pasta(ctx: ferramentas.Contexto) -> None:
     assert ferramentas.buscar_trechos(ctx, 'vento', pasta='pasta_que_nao_existe')['trechos'] == []
 
 
+def _indexar_nota(ctx: ferramentas.Contexto, relativo: str, texto: str) -> None:
+    assert ctx.raiz is not None
+    arquivo = ctx.raiz / relativo
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    arquivo.write_text(texto, encoding='utf-8')
+    connection = init_sqlite(ctx.settings.sqlite_path)
+    index_corpus_path(
+        ctx.raiz, settings=ctx.settings, connection=connection, vector_store=ctx.vector_store, embedder=FakeEmbedder(),
+        recursive=True,
+    )
+    connection.close()
+
+
+def test_buscar_trechos_devolve_uma_nota_por_trecho(ctx: ferramentas.Contexto) -> None:
+    # Nota longa em vários trechos: sem a deduplicação, ela sozinha ocuparia as vagas do top_k.
+    _indexar_nota(ctx, 'docs/ventania.md', '# Ventania\n\n' + ' '.join(f'A ventania {i} sopra o vento forte.' for i in range(60)))
+    resposta = ferramentas.buscar_trechos(ctx, 'vento ventania sopra vento forte', top_k=3)
+    ids = [t['note_id'] for t in resposta['trechos']]
+    assert len(ids) == len(set(ids))
+    assert {'docs/ventania.md', 'docs/vento.md'} <= {t['caminho'] for t in resposta['trechos']}
+    assert [t['posicao'] for t in resposta['trechos']] == list(range(1, len(ids) + 1))
+    assert 'outras_pastas' not in resposta
+
+
+def test_buscar_trechos_devolve_outras_pastas_sem_repetir_nem_vazar(
+    ctx: ferramentas.Contexto, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ferramentas, 'TRECHO_SECAO', 100)
+    _indexar_nota(ctx, '_codigo/game/house_breeze.gd.md', '# HouseBreeze\n\nClasse da brisa da casa: ' + 'regula o vento. ' * 80)
+    com = replace(ctx, secoes=('_codigo', 'pasta_que_nao_existe', 'docs'))
+    resposta = ferramentas.buscar_trechos(com, 'brisa da casa regula o vento', top_k=1)
+    principais = {t['caminho'] for t in resposta['trechos']}
+    outras = resposta['outras_pastas']
+    assert set(outras) <= {'_codigo', 'docs'}
+    assert '_codigo' in outras or '_codigo/game/house_breeze.gd.md' in principais
+    for secao, trechos in outras.items():
+        assert trechos and [t['posicao'] for t in trechos] == list(range(1, len(trechos) + 1))
+        for trecho in trechos:
+            assert trecho['caminho'].startswith(f'{secao}/')
+            assert trecho['caminho'] not in principais
+            assert len(trecho['trecho']) <= ferramentas.TRECHO_SECAO + 1
+    if '_codigo' in outras:
+        assert outras['_codigo'][0]['trecho'].endswith('…')
+    [evento] = registro.ler(ctx.registro)
+    assert evento['outras_pastas'] == {s: [t['caminho'] for t in ts] for s, ts in outras.items()}
+
+
+def test_outras_pastas_ficam_de_fora_com_pasta_ou_sem_raiz(ctx: ferramentas.Contexto) -> None:
+    com = replace(ctx, secoes=('docs',))
+    assert 'outras_pastas' not in ferramentas.buscar_trechos(com, 'vento', pasta='specs')
+    sem_raiz = replace(com, raiz=None)
+    assert 'outras_pastas' not in ferramentas.buscar_trechos(sem_raiz, 'vento')
+
+
 def test_buscar_trechos_sem_embedder_usa_lexical_e_recusa_consulta_vazia(ctx: ferramentas.Contexto) -> None:
     lexical = ferramentas.Contexto(settings=ctx.settings, registro=ctx.registro, raiz=ctx.raiz)
     assert lexical.raiz is not None
@@ -187,6 +241,11 @@ def test_servidor_expoe_as_tres_ferramentas(ctx: ferramentas.Contexto, monkeypat
     assert mcp.instructions.endswith('O notes.md vence o spec.md.')
     nomes = sorted(tool.name for tool in asyncio.run(mcp.list_tools()))
     assert nomes == ['avaliar_busca', 'buscar_trechos', 'ler_nota']
+    anotacoes = {tool.name: tool.annotations for tool in asyncio.run(mcp.list_tools())}
+    for nome in ('buscar_trechos', 'ler_nota'):
+        assert anotacoes[nome].read_only_hint is True and anotacoes[nome].idempotent_hint is True
+    assert anotacoes['avaliar_busca'].read_only_hint is False
+    assert anotacoes['avaliar_busca'].destructive_hint is False
 
     async def fluxo() -> tuple[dict, dict, dict]:
         busca = await mcp.call_tool('buscar_trechos', {'consulta': 'vento brisa', 'top_k': 2})
@@ -311,3 +370,17 @@ def test_servidor_sobe_sem_os_imports_pesados() -> None:
     )
     saida = subprocess.run([sys.executable, '-c', codigo], capture_output=True, text=True, check=True)
     assert saida.stdout.strip() == '[]'
+
+
+def test_buscar_trechos_pula_trecho_de_nota_que_sumiu(ctx: ferramentas.Contexto, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Vetor antigo ou reindexação no meio: o trecho aponta para uma nota que não está mais no banco.
+    original = ferramentas.get_notes_by_id
+
+    def sem_vento(connection, ids):
+        notas = original(connection, ids)
+        return {k: v for k, v in notas.items() if not v.source_path.as_posix().endswith('vento.md')}
+
+    monkeypatch.setattr(ferramentas, 'get_notes_by_id', sem_vento)
+    resposta = ferramentas.buscar_trechos(ctx, 'vento', top_k=3)
+    assert all(not t['caminho'].endswith('vento.md') for t in resposta['trechos'])
+    assert [t['posicao'] for t in resposta['trechos']] == list(range(1, len(resposta['trechos']) + 1))

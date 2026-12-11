@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Improved MCP search: `buscar_trechos` now returns one chunk per note (a 3x candidate pool is fetched and deduplicated, so a long note no longer fills the slots and `top_k=6` is as good as `top_k=10`), and `ESCOLIO_MCP_SECOES` (comma-separated subfolders) adds `outras_pastas`: the best notes of folders that specs would otherwise bury (class catalog, skills). On 19 real questions at `top_k=6`: top1 7 to 10, top5 11 to 15, MRR 0.44 to 0.60.
+- MCP tools now carry `ToolAnnotations` (`buscar_trechos`, `ler_nota`: read-only, idempotent; `avaliar_busca`: non-destructive write), so clients with approval policy "never" (Codex) no longer reject them.
 - Added a GDScript class catalog to `escolio mcp selecionar` (`--catalogo-gd`, `--catalogo-excluir`): one note per `class_name` in `_codigo/` with its `##` header comment, public functions and signals, rewritten only when it changes. `python -m escolio.mcp` starts the server without loading the whole CLI; heavy imports (chromadb, torch) wait for the first search, so a busy machine no longer misses the 30 s connect window. `--catalogo-py` does the same for Python modules (docstring, public functions and classes).
 - Added repository synonyms to the MCP lexical search (`ESCOLIO_MCP_SINONIMOS`, groups of words that mean the same thing); the vector search keeps the question as asked. The docs now register the server through the venv executable: `uv run` waited on the uv lock while the sync timer reindexed and missed Claude Code's 30 s startup limit.
 - Added `escolio mcp serve`, an MCP server (extra `mcp`) with `buscar_trechos`, `ler_nota` and `avaliar_busca`. It only retrieves; the answer and the abstention stay with the calling agent.
