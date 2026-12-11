@@ -14,6 +14,8 @@
 #   ESCOLIO_SEL_UNIDADES='specs/*'           pastas julgadas uma a uma: entram se tiveram trabalho real em
 #   ESCOLIO_SEL_DIAS=14                      ESCOLIO_SEL_DIAS dias, ou ESCOLIO_SEL_DIAS_ABERTAS (30) se têm tarefa aberta
 #   ESCOLIO_SEL_EXCLUIR='**/tasks.md **/evidence/** **/pr_body.md **/prompt_for_ai.md **/checklists/**'
+#   ESCOLIO_SYNC_EXTRAS='scripts/catalogo/sinonimos.json'  baixados no clone, mas fora do índice (ex.: o arquivo de
+#                                            ESCOLIO_MCP_SINONIMOS, apontado para <pasta-base>/repo/...)
 # Embedding: ESCOLIO_EMBEDDING_MODEL (padrão: o multilíngue mpnet) e ESCOLIO_EMBEDDING_DEVICE (padrão: cpu).
 set -euo pipefail
 
@@ -40,6 +42,7 @@ set -f
 for p in $sempre; do padroes+=("$p"); args+=(--sempre "$p"); done
 for p in $unidades; do padroes+=("$p/**"); args+=(--unidade "$p"); done
 for p in $excluir; do args+=(--excluir "$p"); done
+for p in ${ESCOLIO_SYNC_EXTRAS:-}; do padroes+=("$p"); done
 set +f
 git -C "$base/repo" sparse-checkout set --no-cone "${padroes[@]}"
 git -C "$base/repo" fetch --quiet origin HEAD

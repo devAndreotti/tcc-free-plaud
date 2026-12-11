@@ -63,7 +63,7 @@ claude mcp add --scope user ma-docs \
 
 `ESCOLIO_MCP_SINONIMOS` aponta para um JSON de grupos de palavras que querem dizer a mesma coisa: `{"grupos": [["vento", "wind", "gust"], ...]}`, ou só a lista. Um caminho relativo vale a partir da raiz. Quando a consulta cita uma palavra ou expressão inteira de um grupo, a busca lexical (BM25) procura também as outras palavras do grupo. O vetor continua com a pergunta como veio, para o sentido não se diluir.
 
-No memory-apartment, o arquivo é o mesmo da busca por nome do jogo (`scripts/catalogo/sinonimos.json`). Assim existe um só lugar para ensinar vocabulário às duas buscas. Com os 51 grupos de 11/12, as 10 perguntas do teste deram o mesmo resultado (5/10 em 1º lugar). Os grupos cobrem nomes de asset, e os erros são de vocabulário das specs ("iluminação global" ↔ VoxelGI, "parado" ↔ idle). Palavra que faltar entra no grupo quando aparecer no uso real; não foi ajustada contra essas 10 perguntas.
+No memory-apartment, o arquivo é o mesmo da busca por nome do jogo (`scripts/catalogo/sinonimos.json`). Para ele chegar ao clone parcial, `ESCOLIO_SYNC_EXTRAS='scripts/catalogo/sinonimos.json'` no ambiente do timer: o arquivo é baixado, mas não entra no índice. Assim existe um só lugar para ensinar vocabulário às duas buscas. Com os 51 grupos de 11/12, as 10 perguntas do teste deram o mesmo resultado (5/10 em 1º lugar). Os grupos cobrem nomes de asset, e os erros são de vocabulário das specs ("iluminação global" ↔ VoxelGI, "parado" ↔ idle). Palavra que faltar entra no grupo quando aparecer no uso real; não foi ajustada contra essas 10 perguntas.
 
 ## Primeiro teste com os documentos do memory-apartment (10/12/2026)
 
