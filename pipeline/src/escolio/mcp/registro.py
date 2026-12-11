@@ -97,3 +97,43 @@ def resumo(caminho: Path) -> dict:
         'acerto_top1': round(acerto_1 / com_gabarito, 3) if com_gabarito else None,
         'acerto_devolvidos': round(acerto_n / com_gabarito, 3) if com_gabarito else None,
     }
+
+
+TOP_SEM_LEITURA = 10
+
+
+def relatorio(caminho: Path) -> dict:
+    """O que o uso diz sobre a busca: acertos explícitos e implícitos e as consultas que ninguém leu depois."""
+    eventos = ler(caminho)
+    buscas = buscas_por_id(eventos)
+    por_ferramenta: dict[str, int] = {}
+    for busca in buscas.values():
+        nome = busca.get('ferramenta', 'buscar_trechos')
+        por_ferramenta[nome] = por_ferramenta.get(nome, 0) + 1
+    explicitas = avaliacoes_finais(eventos)
+    # O último feedback de cada busca vale, como nas avaliações.
+    feedback = {e['busca_id']: e['util'] for e in eventos if e.get('tipo') == 'feedback'}
+    implicitas = {e['busca_id'] for e in eventos if e.get('tipo') == 'implicito'}
+    lidas = {e['busca_id'] for e in eventos if e.get('tipo') == 'leitura' and e.get('busca_id')}
+    acerto_explicito = {b for b, a in explicitas.items() if a['resultado'] in ('certo', 'parcial')}
+    util = {b for b, ok in feedback.items() if ok}
+    sem_leitura: dict[str, int] = {}
+    for busca_id, busca in buscas.items():
+        if busca_id in lidas | implicitas | acerto_explicito | util or not busca.get('note_ids'):
+            continue
+        consulta = ' '.join(busca['consulta'].lower().split())
+        sem_leitura[consulta] = sem_leitura.get(consulta, 0) + 1
+    ordenadas = sorted(sem_leitura.items(), key=lambda par: (-par[1], par[0]))[:TOP_SEM_LEITURA]
+    return {
+        'buscas': len(buscas),
+        'por_ferramenta': por_ferramenta,
+        'avaliacoes_explicitas': {
+            'total': len(explicitas),
+            'acertos': len(acerto_explicito),
+            'erros': sum(1 for a in explicitas.values() if a['resultado'] == 'errado'),
+        },
+        'feedback_proxima_busca': {'util': len(util), 'inutil': len(feedback) - len(util)},
+        'acertos_implicitos': len(implicitas - set(explicitas)),
+        'buscas_com_alguma_confirmacao': len(set(buscas) & (lidas | implicitas | acerto_explicito | util)),
+        'consultas_sem_leitura': [{'consulta': c, 'vezes': n} for c, n in ordenadas],
+    }

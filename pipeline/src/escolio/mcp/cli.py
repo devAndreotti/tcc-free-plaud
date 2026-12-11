@@ -29,6 +29,12 @@ def resumo(caminho: Path | None = REGISTRO_OPTION) -> None:
     typer.echo(json.dumps(registro.resumo(_registro(caminho)), ensure_ascii=False, indent=2))
 
 
+@app.command('relatorio')
+def relatorio(caminho: Path | None = REGISTRO_OPTION) -> None:
+    """Buscas por ferramenta, acertos explícitos e implícitos e as consultas que ninguém leu depois."""
+    typer.echo(json.dumps(registro.relatorio(_registro(caminho)), ensure_ascii=False, indent=2))
+
+
 @app.command('dataset')
 def dataset(
     saida: Path = typer.Option(..., '--saida', '-o', help='Arquivo JSON do dataset (formato do benchmark).'),

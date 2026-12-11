@@ -1,7 +1,9 @@
 import asyncio
 import json
+import os
 import subprocess
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -11,7 +13,7 @@ from typer.testing import CliRunner
 from escolio.app.config import Settings
 from escolio.cli import app
 from escolio.corpus.service import index_corpus_path
-from escolio.mcp import ferramentas, registro, servidor, sinonimos
+from escolio.mcp import catalogo, ferramentas, registro, servidor, sinonimos
 from escolio.storage.sqlite import init_sqlite
 from escolio.storage.vector import LocalVectorStore
 
@@ -235,14 +237,14 @@ def test_dataset_e_resumo_a_partir_do_uso(tmp_path: Path) -> None:
     assert vazio['acerto_devolvidos'] is None
 
 
-def test_servidor_expoe_as_tres_ferramentas(ctx: ferramentas.Contexto, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_servidor_expoe_as_ferramentas(ctx: ferramentas.Contexto, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('ESCOLIO_MCP_INSTRUCOES', 'O notes.md vence o spec.md.')
     mcp = servidor.criar_servidor(ctx)
     assert mcp.instructions.endswith('O notes.md vence o spec.md.')
     nomes = sorted(tool.name for tool in asyncio.run(mcp.list_tools()))
-    assert nomes == ['avaliar_busca', 'buscar_trechos', 'ler_nota']
+    assert nomes == ['achar_codigo', 'avaliar_busca', 'buscar_trechos', 'ja_existe', 'ler_nota']
     anotacoes = {tool.name: tool.annotations for tool in asyncio.run(mcp.list_tools())}
-    for nome in ('buscar_trechos', 'ler_nota'):
+    for nome in ('buscar_trechos', 'ler_nota', 'achar_codigo', 'ja_existe'):
         assert anotacoes[nome].read_only_hint is True and anotacoes[nome].idempotent_hint is True
     assert anotacoes['avaliar_busca'].read_only_hint is False
     assert anotacoes['avaliar_busca'].destructive_hint is False
@@ -269,7 +271,7 @@ def test_servidor_monta_o_contexto_so_na_primeira_chamada(ctx: ferramentas.Conte
 
     mcp = servidor.criar_servidor(montar)
     assert chamadas == []
-    assert len(asyncio.run(mcp.list_tools())) == 3
+    assert len(asyncio.run(mcp.list_tools())) == 5
     assert chamadas == []
 
     async def duas_buscas() -> None:
@@ -384,3 +386,230 @@ def test_buscar_trechos_pula_trecho_de_nota_que_sumiu(ctx: ferramentas.Contexto,
     resposta = ferramentas.buscar_trechos(ctx, 'vento', top_k=3)
     assert all(not t['caminho'].endswith('vento.md') for t in resposta['trechos'])
     assert [t['posicao'] for t in resposta['trechos']] == list(range(1, len(resposta['trechos']) + 1))
+
+
+# --- frescor, cache, achar_codigo, ja_existe, feedback, relatório --------------------------------------------------
+
+CODIGO = {
+    '_codigo/game/audio/footstep_player.gd.md': catalogo.descrever(
+        'game/audio/footstep_player.gd',
+        'class_name FootstepPlayer\nextends Node3D\n\n## Toca o som de passo conforme o piso sob o jogador.\n'
+        '## Segunda linha.\nsignal stepped\nfunc play_step(surface):\n\tpass\nfunc _private():\n\tpass\n',
+    ),
+    '_codigo/game/ui/wrist_clock.gd.md': catalogo.descrever(
+        'game/ui/wrist_clock.gd', 'class_name WristClock\n\n' + '## ' + 'relógio de pulso do personagem ' * 8 + '\nfunc tick():\n\tpass\n'
+    ),
+    '_codigo/scripts/make_rug.py.md': catalogo.descrever_python(
+        'scripts/make_rug.py', '"""Gera o modelo do tapete de lã da sala."""\n\ndef build_rug():\n    pass\n\nclass Rug:\n    pass\n'
+    ),
+}
+
+
+@pytest.fixture
+def ctx_codigo(ctx: ferramentas.Contexto) -> ferramentas.Contexto:
+    for relativo, texto in CODIGO.items():
+        _indexar_nota(ctx, relativo, texto)
+    return ctx
+
+
+def _marcar(arquivo: Path, idade_horas: float) -> None:
+    alvo = time.time() - idade_horas * 3600
+    os.utime(arquivo, (alvo, alvo))
+
+
+def test_indice_frescor_com_aviso_e_sem_arquivo(ctx: ferramentas.Contexto) -> None:
+    sem = ferramentas.indice(ctx)
+    assert sem['indexado_em'] is None and sem['idade_horas'] is None and 'sem registro' in sem['aviso']
+    arquivo = ctx.settings.data_dir / ferramentas.ARQUIVO_INDEXACAO
+    arquivo.write_text('{}', encoding='utf-8')
+    _marcar(arquivo, 0.2)
+    novo = ferramentas.indice(ctx)
+    assert novo['idade_horas'] == 0.2 and 'aviso' not in novo and novo['indexado_em'].endswith('+00:00')
+    _marcar(arquivo, 5)
+    velho = ferramentas.indice(ctx)
+    assert velho['idade_horas'] == 5.0 and 'índice com 5.0 h' in velho['aviso']
+    assert ferramentas.buscar_trechos(ctx, 'vento')['indice']['aviso'] == velho['aviso']
+    _marcar(arquivo, -2)  # relógio adiantado: nunca idade negativa
+    assert ferramentas.indice(ctx)['idade_horas'] == 0.0
+
+
+def test_chunk_ids_em_cache_ate_o_banco_mudar(ctx: ferramentas.Contexto, monkeypatch: pytest.MonkeyPatch) -> None:
+    ferramentas._CHUNKS.clear()
+    chamadas: list[int] = []
+    original = ferramentas.list_chunk_ids
+    monkeypatch.setattr(ferramentas, 'list_chunk_ids', lambda c: chamadas.append(1) or original(c))
+    ferramentas.buscar_trechos(ctx, 'vento')
+    ferramentas.buscar_trechos(ctx, 'gente')
+    assert chamadas == [1]
+    _indexar_nota(ctx, 'docs/novo.md', '# Novo\n\nGuarda-chuva azul de quarto.')
+    assert 'docs/novo.md' in [t['caminho'] for t in ferramentas.buscar_trechos(ctx, 'guarda-chuva azul')['trechos']]
+    assert chamadas == [1, 1]
+    # banco inexistente: sem cache, sem quebrar o stat
+    sem_banco = replace(ctx, settings=ctx.settings.model_copy(update={'sqlite_path': ctx.settings.sqlite_path.parent / 'x' / 'y.db'}))
+    (ctx.settings.sqlite_path.parent / 'x').mkdir()
+    connection = init_sqlite(ctx.settings.sqlite_path)
+    (ctx.settings.sqlite_path.parent / 'x' / 'y.db').unlink(missing_ok=True)
+    assert ferramentas._chunk_ids(sem_banco, connection)
+    connection.close()
+
+
+def test_achar_codigo_devolve_ficha_curta(ctx_codigo: ferramentas.Contexto) -> None:
+    resposta = ferramentas.achar_codigo(ctx_codigo, 'som de passo conforme o piso', limite=3)
+    primeiro = resposta['codigo'][0]
+    assert primeiro['caminho'] == 'game/audio/footstep_player.gd'
+    assert primeiro['nome'] == 'FootstepPlayer' and primeiro['estende'] == 'Node3D'
+    assert primeiro['funcoes'] == ['play_step'] and primeiro['sinais'] == ['stepped']
+    assert primeiro['resumo'].startswith('Toca o som de passo')
+    assert 'indice' in resposta and isinstance(primeiro['score'], float)
+    assert all(not i['caminho'].startswith('_codigo') and not i['caminho'].endswith('.md') for i in resposta['codigo'])
+    relogio = ferramentas.achar_codigo(ctx_codigo, 'relógio de pulso', tipo='gd')['codigo'][0]
+    assert relogio['caminho'] == 'game/ui/wrist_clock.gd' and relogio['resumo'].endswith('…')
+    assert 'estende' not in relogio
+    [evento] = [e for e in registro.ler(ctx_codigo.registro) if e.get('ferramenta') == 'achar_codigo' and 'pulso' in e['consulta']]
+    assert evento['caminhos'][0] == 'game/ui/wrist_clock.gd'
+
+
+def test_achar_codigo_filtra_tipo_e_lista_python(ctx_codigo: ferramentas.Contexto) -> None:
+    py = ferramentas.achar_codigo(ctx_codigo, 'tapete de lã modelo', tipo='py')['codigo']
+    assert [i['caminho'] for i in py] == ['scripts/make_rug.py']
+    assert py[0]['funcoes'] == ['build_rug'] and py[0]['classes'] == ['Rug']
+    gd = ferramentas.achar_codigo(ctx_codigo, 'tapete de lã modelo', tipo='gd')['codigo']
+    assert all(i['caminho'].endswith('.gd') for i in gd)
+
+
+def test_achar_codigo_valida_entrada(ctx_codigo: ferramentas.Contexto) -> None:
+    with pytest.raises(ValueError, match='consulta vazia'):
+        ferramentas.achar_codigo(ctx_codigo, ' ')
+    with pytest.raises(ValueError, match='tipo deve ser'):
+        ferramentas.achar_codigo(ctx_codigo, 'passo', tipo='cs')
+    with pytest.raises(ValueError, match='ESCOLIO_MCP_RAIZ'):
+        ferramentas.achar_codigo(replace(ctx_codigo, raiz=None), 'passo')
+    assert ferramentas.achar_codigo(ctx_codigo, 'passo', limite=0)['codigo']
+
+
+def test_veredito_por_limiar() -> None:
+    assert ferramentas._veredito(None, True) == 'nenhum'
+    assert ferramentas._veredito(0.014, True) == 'nenhum'
+    assert ferramentas._veredito(ferramentas.LIMIAR_TALVEZ, True) == 'talvez'
+    assert ferramentas._veredito(ferramentas.LIMIAR_PROVAVEL, True) == 'provavel'
+    assert ferramentas._veredito(0.3, False) == 'nenhum'
+    assert ferramentas._veredito(2.0, False) == 'talvez'
+
+
+def test_ja_existe_mistura_codigo_e_docs(ctx_codigo: ferramentas.Contexto) -> None:
+    resposta = ferramentas.ja_existe(ctx_codigo, 'som de passo conforme o piso')
+    candidatos = resposta['candidatos']
+    assert 1 <= len(candidatos) <= 3
+    assert candidatos[0]['caminho'] == 'game/audio/footstep_player.gd' and candidatos[0]['origem'] == 'codigo'
+    assert resposta['veredito'] in {'provavel', 'talvez'}
+    scores = [c['score'] for c in candidatos]
+    assert scores == sorted(scores, reverse=True)
+    docs = ferramentas.ja_existe(ctx_codigo, 'vento brisa direção')['candidatos']
+    assert any(c['origem'] == 'doc' and c['caminho'] == 'docs/vento.md' for c in docs)
+    assert len({c['caminho'] for c in docs}) == len(docs)
+    with pytest.raises(ValueError, match='descrição vazia'):
+        ferramentas.ja_existe(ctx_codigo, '')
+
+
+def test_ja_existe_sem_raiz_e_sem_resultado(ctx_codigo: ferramentas.Contexto) -> None:
+    lexical = ferramentas.Contexto(settings=ctx_codigo.settings, registro=ctx_codigo.registro)
+    nada = ferramentas.ja_existe(lexical, 'zzzxyz qqqwww')
+    assert nada == {**nada, 'veredito': 'nenhum', 'candidatos': []}
+    achou = ferramentas.ja_existe(lexical, 'esqueleto UAL')
+    assert achou['veredito'] == 'talvez' and achou['candidatos'][0]['origem'] == 'doc'
+
+
+def test_ja_existe_ignora_trecho_de_nota_que_sumiu(ctx_codigo: ferramentas.Contexto, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = ferramentas.get_notes_by_id
+    monkeypatch.setattr(ferramentas, 'get_notes_by_id', lambda c, ids: {k: v for k, v in original(c, ids).items() if 'vento' not in k})
+    assert all(c['caminho'] != 'docs/vento.md' for c in ferramentas.ja_existe(ctx_codigo, 'vento brisa')['candidatos'])
+
+
+def test_feedback_da_busca_anterior_vira_evento(ctx_codigo: ferramentas.Contexto) -> None:
+    primeira = ferramentas.buscar_trechos(ctx_codigo, 'vento')
+    ferramentas.buscar_trechos(ctx_codigo, 'gente', busca_anterior_id=primeira['busca_id'], busca_anterior_util=True)
+    ferramentas.achar_codigo(ctx_codigo, 'passo', busca_anterior_id=primeira['busca_id'], busca_anterior_util=False)
+    ferramentas.ja_existe(ctx_codigo, 'passo', busca_anterior_id='inexistente', busca_anterior_util=True)
+    ferramentas.ja_existe(ctx_codigo, 'passo', busca_anterior_id=primeira['busca_id'])  # sem util: nada
+    ferramentas.ja_existe(ctx_codigo, 'passo', busca_anterior_util=True)  # sem id: nada
+    feedbacks = [(e['busca_id'], e['util']) for e in registro.ler(ctx_codigo.registro) if e['tipo'] == 'feedback']
+    assert feedbacks == [(primeira['busca_id'], True), (primeira['busca_id'], False)]
+
+
+def test_ler_nota_com_busca_id_registra_implicito(ctx: ferramentas.Contexto) -> None:
+    busca = ferramentas.buscar_trechos(ctx, 'vento brisa')
+    note_id = busca['trechos'][0]['note_id']
+    ferramentas.ler_nota(ctx, note_id)
+    assert not [e for e in registro.ler(ctx.registro) if e['tipo'] == 'implicito']
+    ferramentas.ler_nota(ctx, note_id, busca_id=busca['busca_id'])
+    [implicito] = [e for e in registro.ler(ctx.registro) if e['tipo'] == 'implicito']
+    assert implicito['busca_id'] == busca['busca_id'] and implicito['note_id'] == note_id
+
+
+def test_relatorio_resume_acertos_e_consultas_sem_leitura(tmp_path: Path) -> None:
+    uso = tmp_path / 'uso.jsonl'
+    assert registro.relatorio(uso)['buscas'] == 0
+    for busca_id, consulta, notas, extra in (
+        ('a', 'Cavalo  do jogo', ['n1'], {}),
+        ('b', 'cavalo do jogo', ['n1'], {'ferramenta': 'ja_existe'}),
+        ('c', 'vento', ['n2'], {'ferramenta': 'achar_codigo'}),
+        ('d', 'chuva', ['n3'], {}),
+        ('e', 'sem nada', [], {}),
+        ('f', 'luz', ['n4'], {}),
+        ('g', 'som', ['n5'], {}),
+        ('h', 'mesa', ['n6'], {}),
+    ):
+        _evento(uso, tipo='busca', busca_id=busca_id, consulta=consulta, note_ids=notas, **extra)
+    _evento(uso, tipo='implicito', busca_id='c', note_id='n2')
+    _evento(uso, tipo='leitura', busca_id='c', note_id='n2')
+    _evento(uso, tipo='leitura', busca_id=None, note_id='n9')
+    _evento(uso, tipo='avaliacao', busca_id='d', resultado='certo')
+    _evento(uso, tipo='avaliacao', busca_id='e', resultado='errado')
+    _evento(uso, tipo='feedback', busca_id='f', util=True)
+    _evento(uso, tipo='feedback', busca_id='g', util=False)
+    _evento(uso, tipo='implicito', busca_id='d', note_id='n3')
+    r = registro.relatorio(uso)
+    assert r['buscas'] == 8
+    assert r['por_ferramenta'] == {'buscar_trechos': 6, 'ja_existe': 1, 'achar_codigo': 1}
+    assert r['avaliacoes_explicitas'] == {'total': 2, 'acertos': 1, 'erros': 1}
+    assert r['feedback_proxima_busca'] == {'util': 1, 'inutil': 1}
+    assert r['acertos_implicitos'] == 1  # 'c' (o 'd' já foi avaliado)
+    assert r['buscas_com_alguma_confirmacao'] == 3  # c, d, f
+    assert r['consultas_sem_leitura'] == [
+        {'consulta': 'cavalo do jogo', 'vezes': 2},
+        {'consulta': 'mesa', 'vezes': 1},
+        {'consulta': 'som', 'vezes': 1},
+    ]
+
+
+def test_cli_relatorio(tmp_path: Path) -> None:
+    uso = tmp_path / 'uso.jsonl'
+    _evento(uso, tipo='busca', busca_id='a', consulta='x', note_ids=['n'])
+    saida = CliRunner().invoke(app, ['mcp', 'relatorio', '--registro', str(uso)])
+    assert saida.exit_code == 0
+    assert json.loads(saida.output)['consultas_sem_leitura'] == [{'consulta': 'x', 'vezes': 1}]
+
+
+def test_servidor_chama_as_novas_ferramentas(ctx_codigo: ferramentas.Contexto) -> None:
+    mcp = servidor.criar_servidor(ctx_codigo)
+    descricoes = {t.name: t.description for t in asyncio.run(mcp.list_tools())}
+    assert 'ANTES de criar' in descricoes['ja_existe']
+
+    async def fluxo() -> tuple[dict, dict, dict]:
+        codigo = _estruturado(await mcp.call_tool('achar_codigo', {'consulta': 'som de passo', 'tipo': 'gd'}))
+        existe = _estruturado(
+            await mcp.call_tool('ja_existe', {'descricao': 'som de passo', 'busca_anterior_id': codigo['busca_id'], 'busca_anterior_util': True})
+        )
+        busca = _estruturado(
+            await mcp.call_tool('buscar_trechos', {'consulta': 'vento', 'busca_anterior_id': existe['busca_id'], 'busca_anterior_util': False})
+        )
+        return codigo, existe, busca
+
+    codigo, existe, busca = asyncio.run(fluxo())
+    assert codigo['codigo'][0]['caminho'] == 'game/audio/footstep_player.gd'
+    assert existe['candidatos'] and busca['trechos']
+    assert len([e for e in registro.ler(ctx_codigo.registro) if e['tipo'] == 'feedback']) == 2
+
+
+def test_resumo_de_nota_sem_comentario() -> None:
+    assert ferramentas._resumo_codigo('# A\n\nClasse GDScript em `a.gd`.\n\nFunções públicas: `f()`.\n') == ''
