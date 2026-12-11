@@ -8,7 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from escolio.cli import app
-from escolio.mcp import selecao
+from escolio.mcp import catalogo, selecao
 
 HOJE = datetime.now(UTC).date()
 
@@ -98,3 +98,60 @@ def test_cli_selecionar(repo: Path, tmp_path: Path) -> None:
     assert json.loads(manifesto.read_text(encoding='utf-8'))['resumo']['arquivos'] == 3
     sem_manifesto = CliRunner().invoke(app, [*base, '--vista', str(tmp_path / 'v2')])
     assert sem_manifesto.exit_code == 0
+
+
+GD_IDLE = """class_name IdleTake
+extends RefCounted
+## Como um gesto sai desta vez:
+## a mão, a versão e o ritmo.
+
+signal ended
+const X := 1
+func roll() -> void:
+\tpass
+static func of(a) -> int:
+\treturn a
+func _privada() -> void:
+\tpass
+"""
+
+
+def test_descrever_classe_gdscript() -> None:
+    nota = catalogo.descrever('game/idle_take.gd', GD_IDLE)
+    assert nota is not None
+    assert nota.startswith('# IdleTake\n\nClasse GDScript em `game/idle_take.gd`, estende `RefCounted`.')
+    assert 'Como um gesto sai desta vez:\na mão, a versão e o ritmo.' in nota
+    assert 'Funções públicas: `of()`, `roll()`.' in nota and '_privada' not in nota
+    assert nota.endswith('Sinais: `ended`.\n')
+    assert catalogo.descrever('game/cena.gd', 'extends Node\n## Sem nome de classe.\n') is None
+    simples = catalogo.descrever('game/s.gd', '@tool\nclass_name Simples\n\nvar x := 1\n## doc solto mais abaixo\n')
+    assert simples == '# Simples\n\nClasse GDScript em `game/s.gd`.\n'
+
+
+def test_catalogo_entra_na_vista_e_so_regrava_o_que_mudou(repo: Path, tmp_path: Path) -> None:
+    _commit(repo, HOJE, {'game/player/idle_take.gd': GD_IDLE, 'game/review/teste.gd': 'class_name Teste\n',
+                         'game/cena.gd': 'extends Node\n', 'game/z.txt': 'class_name Nao\n'})
+    (repo / 'game/fora_do_git.gd').write_text('class_name Solto\n', encoding='utf-8')
+    notas = catalogo.catalogar(repo, ['game/**/*.gd'], ['game/review/**'])
+    assert list(notas) == ['_codigo/game/player/idle_take.gd.md']
+    assert catalogo.catalogar(repo, []) == {}
+    vista = tmp_path / 'vista'
+    escolha = _escolher(repo)
+    assert selecao.montar_vista(repo, escolha, vista, notas) == {'copiados': 4, 'removidos': 0, 'total': 4}
+    assert (vista / '_codigo/game/player/idle_take.gd.md').read_text(encoding='utf-8').startswith('# IdleTake')
+    assert selecao.montar_vista(repo, escolha, vista, notas)['copiados'] == 0
+    mudou = {k: v + 'mais\n' for k, v in notas.items()}
+    assert selecao.montar_vista(repo, escolha, vista, mudou)['copiados'] == 1
+    assert selecao.montar_vista(repo, escolha, vista)['removidos'] == 1
+    assert not (vista / '_codigo').exists()
+    (repo / 'game/player/idle_take.gd').unlink()
+    assert catalogo.catalogar(repo, ['game/**/*.gd'], ['game/review/**']) == {}
+
+
+def test_cli_selecionar_com_catalogo(repo: Path, tmp_path: Path) -> None:
+    _commit(repo, HOJE, {'game/idle_take.gd': GD_IDLE})
+    saida = CliRunner().invoke(app, ['mcp', 'selecionar', str(repo), '--vista', str(tmp_path / 'v'), '--sempre', 'docs/**/*.md',
+                                     '--catalogo-gd', 'game/**/*.gd', '--catalogo-excluir', 'game/review/**'])
+    assert saida.exit_code == 0, saida.output
+    assert json.loads(saida.output)['classes'] == 1
+    assert (tmp_path / 'v/_codigo/game/idle_take.gd.md').is_file()

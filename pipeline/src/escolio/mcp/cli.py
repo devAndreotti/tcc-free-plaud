@@ -4,7 +4,7 @@ from pathlib import Path
 import typer
 
 from escolio.app.config import get_settings
-from escolio.mcp import registro, selecao
+from escolio.mcp import catalogo, registro, selecao
 
 app = typer.Typer(help='Servidor MCP do corpus e o registro do uso pelos agentes.', no_args_is_help=True)
 
@@ -53,12 +53,17 @@ def selecionar(
     dias_abertas: int = typer.Option(30, '--dias-abertas', help='Prazo maior para unidade com tarefa aberta.'),
     massa: int = typer.Option(40, '--massa', help='Commit com mais arquivos que isso não conta como trabalho.'),
     manifesto: Path | None = typer.Option(None, '--manifesto', help='JSON com o que entrou, o que ficou fora e por quê.'),
+    catalogo_gd: list[str] = typer.Option(
+        [], '--catalogo-gd', help="Classes GDScript que viram nota em _codigo/ (ex.: 'game/**/*.gd')."
+    ),
+    catalogo_excluir: list[str] = typer.Option([], '--catalogo-excluir', help="Fora do catálogo (ex.: 'game/review/**')."),
 ) -> None:
     """Monta a vista do repositório com os docs e só as specs vivas (recentes ou abertas)."""
     escolha = selecao.selecionar(
         repo, sempre=sempre, unidades=unidade, excluir=excluir, dias=dias, dias_abertas=dias_abertas, massa=massa
     )
-    contagem = selecao.montar_vista(repo, escolha, vista)
+    notas = catalogo.catalogar(repo, catalogo_gd, catalogo_excluir)
+    contagem = {**selecao.montar_vista(repo, escolha, vista, notas), 'classes': len(notas)}
     if manifesto is not None:
         manifesto.parent.mkdir(parents=True, exist_ok=True)
         manifesto.write_text(json.dumps(escolha.para_json(), ensure_ascii=False, indent=2), encoding='utf-8')

@@ -42,6 +42,12 @@ scripts/mcp-sincronizar-repo.sh https://github.com/devAndreotti/memory-apartment
 
 A seleção muda por variáveis `ESCOLIO_SEL_*` (ver o cabeçalho do script). Exemplo de timer systemd do usuário, a cada 30 min: `scripts/systemd/escolio-mcp-sync@.service` e `.timer`.
 
+## Catálogo das classes (GDScript)
+
+"Já existe algo que faz X?" se pergunta com palavras, não com o nome da classe. `--catalogo-gd 'game/**/*.gd'` (no script, `ESCOLIO_SEL_CATALOGO_GD`) cria na vista uma nota por `class_name`, em `_codigo/<caminho do .gd>.md`, com o nome, o arquivo, o `extends`, o comentário `##` do topo, as funções públicas e os sinais. O código não entra: a nota diz qual `.gd` abrir. As notas só são regravadas quando mudam, então a reindexação incremental refaz apenas as classes alteradas.
+
+No memory-apartment (11/12/2026) são 1.777 classes (1,1 MB), e 98% delas têm o comentário. Das classes criadas nas duas semanas anteriores, 479 não apareciam em nenhuma skill do jogo. Sem o catálogo, a única forma de o agente achá-las era pelo nome.
+
 ## Corpus em dois idiomas
 
 O modelo multilíngue não aproxima bem uma pergunta em português de um trecho técnico em inglês, cheio de nomes de arquivo. No memory-apartment (11/12/2026), "como colocar lençol cobrindo um móvel" não trouxe `cloth-covers.md` nem entre os 20 primeiros; "sheet covering furniture" o trouxe em 1º. Com os sinônimos, ele sobe só para o 7º. O que resolve, de graça, é dizer ao agente em `ESCOLIO_MCP_INSTRUCOES` quais partes do corpus estão em inglês e pedir que repita a busca em inglês quando a primeira não servir: o agente traduz melhor que qualquer lista de sinônimos. Com isso, duas das três perguntas de teste entre idiomas passaram a vir em 1º lugar.

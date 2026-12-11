@@ -134,10 +134,15 @@ def selecionar(
     return Selecao(hoje=hoje.isoformat(), arquivos=sorted(escolhidos), unidades=resultado)
 
 
-def montar_vista(repo: Path, selecao: Selecao, vista: Path) -> dict[str, int]:
-    """Espelha os arquivos escolhidos em `vista`; o que saiu da seleção é apagado da vista."""
+def montar_vista(repo: Path, selecao: Selecao, vista: Path, gerados: dict[str, str] | None = None) -> dict[str, int]:
+    """Espelha os arquivos escolhidos em `vista`; o que saiu da seleção é apagado da vista.
+
+    `gerados` são notas montadas na hora (ex.: o catálogo de classes), {caminho na vista: conteúdo}: gravadas só se
+    mudaram, para a reindexação incremental não refazer o que não mudou.
+    """
+    gerados = gerados or {}
     vista.mkdir(parents=True, exist_ok=True)
-    desejados = set(selecao.arquivos)
+    desejados = set(selecao.arquivos) | set(gerados)
     removidos = 0
     for existente in sorted(vista.rglob('*'), reverse=True):
         relativo = existente.relative_to(vista).as_posix()
@@ -148,10 +153,14 @@ def montar_vista(repo: Path, selecao: Selecao, vista: Path) -> dict[str, int]:
             existente.rmdir()
     copiados = 0
     for relativo in desejados:
-        origem, destino = repo / relativo, vista / relativo
-        if destino.exists() and destino.read_bytes() == origem.read_bytes():
+        destino = vista / relativo
+        conteudo = gerados[relativo].encode('utf-8') if relativo in gerados else (repo / relativo).read_bytes()
+        if destino.exists() and destino.read_bytes() == conteudo:
             continue
         destino.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(origem, destino)
+        if relativo in gerados:
+            destino.write_bytes(conteudo)
+        else:
+            shutil.copy2(repo / relativo, destino)
         copiados += 1
     return {'copiados': copiados, 'removidos': removidos, 'total': len(desejados)}
