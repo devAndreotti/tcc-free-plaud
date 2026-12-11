@@ -81,6 +81,8 @@ def _recuperar(
 
 
 def _trechos(ctx: Contexto, hits: list, notas: dict, limite_texto: int | None = None) -> list[dict]:
+    # Um trecho cuja nota sumiu do banco (vetor antigo, reindexação no meio) é pulado, não derruba a busca.
+    hits = [hit for hit in hits if hit.chunk.note_id in notas]
     return [
         {
             'posicao': posicao,

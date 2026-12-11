@@ -370,3 +370,17 @@ def test_servidor_sobe_sem_os_imports_pesados() -> None:
     )
     saida = subprocess.run([sys.executable, '-c', codigo], capture_output=True, text=True, check=True)
     assert saida.stdout.strip() == '[]'
+
+
+def test_buscar_trechos_pula_trecho_de_nota_que_sumiu(ctx: ferramentas.Contexto, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Vetor antigo ou reindexação no meio: o trecho aponta para uma nota que não está mais no banco.
+    original = ferramentas.get_notes_by_id
+
+    def sem_vento(connection, ids):
+        notas = original(connection, ids)
+        return {k: v for k, v in notas.items() if not v.source_path.as_posix().endswith('vento.md')}
+
+    monkeypatch.setattr(ferramentas, 'get_notes_by_id', sem_vento)
+    resposta = ferramentas.buscar_trechos(ctx, 'vento', top_k=3)
+    assert all(not t['caminho'].endswith('vento.md') for t in resposta['trechos'])
+    assert [t['posicao'] for t in resposta['trechos']] == list(range(1, len(resposta['trechos']) + 1))
