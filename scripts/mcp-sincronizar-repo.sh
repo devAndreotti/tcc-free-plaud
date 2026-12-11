@@ -15,7 +15,8 @@
 #   ESCOLIO_SEL_DIAS=14                      ESCOLIO_SEL_DIAS dias, ou ESCOLIO_SEL_DIAS_ABERTAS (30) se têm tarefa aberta
 #   ESCOLIO_SEL_EXCLUIR='**/tasks.md **/evidence/** **/pr_body.md **/prompt_for_ai.md **/checklists/**'
 #   ESCOLIO_SEL_CATALOGO_GD='game/**/*.gd'   classes GDScript viram nota em _codigo/ (o comentário ## do topo)
-#   ESCOLIO_SEL_CATALOGO_EXCLUIR='game/review/** game/addons/**'
+#   ESCOLIO_SEL_CATALOGO_PY='scripts/**/*.py'  módulos Python viram nota em _codigo/ (a docstring e o que é público)
+#   ESCOLIO_SEL_CATALOGO_EXCLUIR='game/review/** game/addons/** **/test_*.py'
 #   ESCOLIO_SYNC_EXTRAS='scripts/catalogo/sinonimos.json'  baixados no clone, mas fora do índice (ex.: o arquivo de
 #                                            ESCOLIO_MCP_SINONIMOS, apontado para <pasta-base>/repo/...)
 # Embedding: ESCOLIO_EMBEDDING_MODEL (padrão: o multilíngue mpnet) e ESCOLIO_EMBEDDING_DEVICE (padrão: cpu).
@@ -46,6 +47,7 @@ for p in $unidades; do padroes+=("$p/**"); args+=(--unidade "$p"); done
 for p in $excluir; do args+=(--excluir "$p"); done
 for p in ${ESCOLIO_SYNC_EXTRAS:-}; do padroes+=("$p"); done
 for p in ${ESCOLIO_SEL_CATALOGO_GD:-}; do padroes+=("$p"); args+=(--catalogo-gd "$p"); done
+for p in ${ESCOLIO_SEL_CATALOGO_PY:-}; do padroes+=("$p"); args+=(--catalogo-py "$p"); done
 for p in ${ESCOLIO_SEL_CATALOGO_EXCLUIR:-}; do args+=(--catalogo-excluir "$p"); done
 set +f
 git -C "$base/repo" sparse-checkout set --no-cone "${padroes[@]}"

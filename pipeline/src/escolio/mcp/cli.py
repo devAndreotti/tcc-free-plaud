@@ -56,14 +56,17 @@ def selecionar(
     catalogo_gd: list[str] = typer.Option(
         [], '--catalogo-gd', help="Classes GDScript que viram nota em _codigo/ (ex.: 'game/**/*.gd')."
     ),
+    catalogo_py: list[str] = typer.Option(
+        [], '--catalogo-py', help="Módulos Python que viram nota em _codigo/ (ex.: 'scripts/**/*.py')."
+    ),
     catalogo_excluir: list[str] = typer.Option([], '--catalogo-excluir', help="Fora do catálogo (ex.: 'game/review/**')."),
 ) -> None:
     """Monta a vista do repositório com os docs e só as specs vivas (recentes ou abertas)."""
     escolha = selecao.selecionar(
         repo, sempre=sempre, unidades=unidade, excluir=excluir, dias=dias, dias_abertas=dias_abertas, massa=massa
     )
-    notas = catalogo.catalogar(repo, catalogo_gd, catalogo_excluir)
-    contagem = {**selecao.montar_vista(repo, escolha, vista, notas), 'classes': len(notas)}
+    notas = catalogo.catalogar(repo, [*catalogo_gd, *catalogo_py], catalogo_excluir)
+    contagem = {**selecao.montar_vista(repo, escolha, vista, notas), 'codigo': len(notas)}
     if manifesto is not None:
         manifesto.parent.mkdir(parents=True, exist_ok=True)
         manifesto.write_text(json.dumps(escolha.para_json(), ensure_ascii=False, indent=2), encoding='utf-8')

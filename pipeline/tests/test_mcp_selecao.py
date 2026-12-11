@@ -153,5 +153,45 @@ def test_cli_selecionar_com_catalogo(repo: Path, tmp_path: Path) -> None:
     saida = CliRunner().invoke(app, ['mcp', 'selecionar', str(repo), '--vista', str(tmp_path / 'v'), '--sempre', 'docs/**/*.md',
                                      '--catalogo-gd', 'game/**/*.gd', '--catalogo-excluir', 'game/review/**'])
     assert saida.exit_code == 0, saida.output
-    assert json.loads(saida.output)['classes'] == 1
+    assert json.loads(saida.output)['codigo'] == 1
     assert (tmp_path / 'v/_codigo/game/idle_take.gd.md').is_file()
+
+
+PY_GERADOR = '''"""Gera a mala do sótão no Blender."""
+import bpy
+
+
+def main():
+    pass
+
+
+async def depois():
+    pass
+
+
+class Kit:
+    pass
+
+
+def _ajudante():
+    pass
+'''
+
+
+def test_descrever_modulo_python() -> None:
+    nota = catalogo.descrever_python('scripts/models/build_mala.py', PY_GERADOR)
+    assert nota == ('# build_mala\n\nMódulo Python em `scripts/models/build_mala.py`.\n\nGera a mala do sótão no Blender.\n\n'
+                    'Funções públicas: `main()`, `depois()`.\n\nClasses: `Kit`.\n')
+    assert catalogo.descrever_python('a.py', 'def _so_privado():\n    pass\n') is None
+    assert catalogo.descrever_python('a.py', 'def quebrado(:\n') is None
+    assert catalogo.descrever_python('a.py', '"""Só a docstring."""\n').endswith('Só a docstring.\n')
+
+
+def test_cli_catalogo_python(repo: Path, tmp_path: Path) -> None:
+    _commit(repo, HOJE, {'scripts/models/build_mala.py': PY_GERADOR, 'scripts/models/test_mala.py': '"""Teste."""\n',
+                         'scripts/notas.md': '# não é código'})
+    saida = CliRunner().invoke(app, ['mcp', 'selecionar', str(repo), '--vista', str(tmp_path / 'v'),
+                                     '--catalogo-py', 'scripts/**/*.py', '--catalogo-excluir', '**/test_*.py'])
+    assert saida.exit_code == 0, saida.output
+    assert json.loads(saida.output)['codigo'] == 1
+    assert (tmp_path / 'v/_codigo/scripts/models/build_mala.py.md').read_text(encoding='utf-8').startswith('# build_mala')
