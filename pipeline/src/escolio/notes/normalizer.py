@@ -35,6 +35,16 @@ CONNECTOR_WORDS = {
 }
 
 
+# Numeral romano em CAIXA ALTA (ANEXO II) não é pedaço de palavra.
+_ROMAN_NUMERAL = re.compile(r'[IVXLCDM]+')
+# Versão: 2 .1 / 14 /fev / Data : 14
+_OCR_SPACING = re.compile(r'\d[ \t]+[.,/]\d|\d[ \t]+/\w|\w[ \t]+:[ \t]+\d')
+# ponytail: heurística sem dicionário; ainda junta nomes longos (SQL SERVER) em documento já marcado como OCR,
+# e texto misto de OCR ("relat ório") fica como veio. Trocar por dicionário se aparecer OCR de verdade no corpus.
+MIN_MERGED_LENGTH = 8
+MIN_FRAGMENTED_LINES = 3
+
+
 def _is_visual_noise_line(line: str) -> bool:
     stripped = line.strip()
     if not stripped:
@@ -57,93 +67,65 @@ def _is_word_fragment(token: str) -> bool:
     return re.fullmatch(r'[A-Za-zÀ-ÿ]+', token) is not None
 
 
-# Palavras curtas que já são palavras inteiras em pt-BR: OCR quebrado parte "ob jetivo", não "não há" nem "eu vou".
-# Sem esta lista, texto digitado perdia espaços ("nãohá", "euvou", "jádeu") e o BM25 deixava de achar os termos.
-COMPLETE_SHORT_WORDS = {
-    'aí', 'ai', 'ali', 'cá', 'lá', 'já', 'só', 'não', 'nao', 'sim', 'mas', 'nem', 'bem', 'mal', 'até', 'ate', 'daí',
-    'dai', 'eu', 'tu', 'ele', 'ela', 'nós', 'vós', 'me', 'te', 'lhe', 'nos', 'vos', 'meu', 'teu', 'seu', 'sua',
-    'mim', 'ti', 'si', 'isso', 'esse', 'essa', 'este', 'esta', 'aqui', 'qual', 'quem', 'como', 'onde', 'quando',
-    'pra', 'pro', 'pras', 'pros', 'num', 'numa', 'dum', 'duma', 'pelo', 'pela', 'pelos', 'pelas', 'sob', 'após',
-    'vai', 'vou', 'vão', 'vem', 'vêm', 'ver', 'vê', 'ir', 'ser', 'ter', 'tem', 'têm', 'há', 'foi', 'fui', 'era',
-    'são', 'sou', 'faz', 'fez', 'diz', 'deu', 'dá', 'dar', 'pôs', 'pode', 'tá', 'tô', 'boa', 'bom', 'mau', 'mil',
-    'dez', 'cem', 'dois', 'duas', 'três', 'seis', 'sete', 'oito', 'nove', 'novo', 'nova', 'mais', 'menos', 'muito',
-    'pouco', 'cada', 'todo', 'toda', 'tudo', 'nada', 'algo', 'hoje', 'ontem', 'ano', 'mês', 'dia', 'vez', 'fim',
-    'via', 'tal', 'lado', 'uso', 'fase', 'base', 'caso', 'modo', 'logo', 'ainda', 'sempre', 'nunca', 'quer', 'quis',
-}
+def _should_merge_tokens(left: str, right: str) -> bool:
+    """Pedaços de uma palavra em CAIXA ALTA: RELA TÓRIO, OBJ ETIVO.
 
-
-def _is_complete_word(token: str) -> bool:
-    return token.lower() in CONNECTOR_WORDS or token.lower() in COMPLETE_SHORT_WORDS
-
-
-def _should_merge_tokens(left: str, right: str, *, heading: bool = False) -> bool:
+    Só em maiúsculas: sem dicionário, em texto misto não dá para separar "relat ório" de "The user" ou "Não há".
+    """
     if not (_is_word_fragment(left) and _is_word_fragment(right)):
         return False
-    if _is_complete_word(left) or _is_complete_word(right):
+    if left.lower() in CONNECTOR_WORDS or right.lower() in CONNECTOR_WORDS:
         return False
-    if re.fullmatch(r'[IVXLC]+', right) and len(left) >= 3:
-        return False  # "ANEXO II", "Capítulo IV"
-    if left.isupper() and right.isupper():
-        # "OBJ ETIVO" num título de OCR; "GB RAM" ou "CPU AMD" no meio de uma frase são siglas.
-        return heading and len(left) <= 5 and len(right) <= 12
-    if left.isupper() and len(left) >= 2:
-        return False  # sigla seguida de palavra: "API antiga", "CSV está"
-    if left.istitle() and right.islower() and len(right) >= 4:
-        return False  # nome seguido de palavra: "Ana concordou"
-    if left.istitle() and right.istitle():
+    if not (left.isupper() and right.isupper()):
         return False
-    if left.islower() and right.istitle():
+    # ANEXO II, II GUERRA: numeral romano é palavra inteira.
+    if _ROMAN_NUMERAL.fullmatch(left) or _ROMAN_NUMERAL.fullmatch(right):
         return False
-    return len(left) <= 3
+    # O mínimo deixa siglas de fora: API REST, TCP IP.
+    return len(left) <= 5 and len(right) <= 12 and len(left) + len(right) >= MIN_MERGED_LENGTH
+
+
+def _has_fragmented_words(line: str) -> bool:
+    tokens = line.split()
+    words = [token for token in tokens if _is_word_fragment(token)]
+    if not words or sum(1 for word in words if word.isupper()) / len(words) < 0.7:
+        return False
+    return any(_should_merge_tokens(left, right) for left, right in itertools.pairwise(tokens))
+
+
+def looks_like_fragmented_ocr(text: str) -> bool:
+    """Documento com palavras partidas em várias linhas e o espaço típico de OCR no meio de número ou antes de ":".
+
+    Caixa alta sozinha não basta: licença e SQL em maiúsculas têm o mesmo jeito ("NOT CREATE", "ON UPDATE").
+    """
+    if _OCR_SPACING.search(text) is None:
+        return False
+    fragmented = sum(1 for line in text.splitlines() if _has_fragmented_words(line))
+    return fragmented >= MIN_FRAGMENTED_LINES
 
 
 def _repair_fragmented_ocr_line(line: str) -> str:
-    if re.search(r'[=(){}\[\]"`<>]', line):
-        return line  # código ou markup: "for c in text" não é OCR quebrado
-    tokens = line.split()
-    word_tokens = [token for token in tokens if _is_word_fragment(token)]
-    uppercase_ratio = (
-        sum(1 for token in word_tokens if token.isupper()) / len(word_tokens)
-        if word_tokens
-        else 0.0
-    )
-    heading = uppercase_ratio >= 0.7
-    suspicious_pairs = [
-        (left, right)
-        for left, right in itertools.pairwise(tokens)
-        if _should_merge_tokens(left, right, heading=heading)
-    ]
-    strong_pairs = [
-        (left, right)
-        for left, right in suspicious_pairs
-        if left.isupper() and right.isupper() or len(left) <= 3 or len(right) <= 3
-    ]
-    if not (
-        (len(suspicious_pairs) >= 1 and uppercase_ratio >= 0.7)
-        or (len(suspicious_pairs) >= 3 and len(strong_pairs) >= 1)
-    ):
+    if not _has_fragmented_words(line):
         return line
 
+    tokens = line.split()
     repaired: list[str] = []
     index = 0
     while index < len(tokens):
         current = tokens[index]
-        if index + 1 < len(tokens) and _should_merge_tokens(current, tokens[index + 1], heading=heading):
+        if index + 1 < len(tokens) and _should_merge_tokens(current, tokens[index + 1]):
             current += tokens[index + 1]
             index += 1
         repaired.append(current)
         index += 1
 
-    merged_line = ' '.join(repaired)
-    merged_line = re.sub(r'\s+([,.;:!?/])', r'\1', merged_line)
-    merged_line = re.sub(r'(\d)\s+\.\s+(\d)', r'\1.\2', merged_line)
-    return merged_line
+    return ' '.join(repaired)
 
 
 def _should_merge_summary_tokens(left: str, right: str) -> bool:
     if not (_is_word_fragment(left) and _is_word_fragment(right)):
         return False
-    if _is_complete_word(left) or _is_complete_word(right):
+    if left.lower() in CONNECTOR_WORDS or right.lower() in CONNECTOR_WORDS:
         return False
     if left.istitle() and right.islower() and len(left) >= 4 and len(right) >= 4:
         return False
@@ -186,16 +168,21 @@ def repair_ocr_summary_text(text: str) -> str:
 
 
 def normalize_text(raw_text: str) -> str:
-    """Normaliza texto de forma determinística sem reescrever o conteúdo."""
+    """Normaliza texto de forma determinística sem reescrever o conteúdo.
+
+    Juntar palavras e tirar espaço antes de pontuação só vale em documento com OCR fragmentado:
+    em nota comum isso cola palavras ("Nãohá") e estraga código e " / ".
+    """
     normalized = raw_text.replace('\r\n', '\n').replace('\r', '\n')
     lines = [line.rstrip() for line in normalized.split('\n')]
+    is_ocr = looks_like_fragmented_ocr('\n'.join(lines))
 
     cleaned_lines: list[str] = []
     previous_nonempty = ''
     for line in lines:
         if _is_visual_noise_line(line):
             continue
-        repaired_line = _repair_fragmented_ocr_line(line)
+        repaired_line = _repair_fragmented_ocr_line(line) if is_ocr else line
         if repaired_line.strip() and repaired_line.strip() == previous_nonempty:
             continue
         cleaned_lines.append(repaired_line)
@@ -204,6 +191,8 @@ def normalize_text(raw_text: str) -> str:
 
     normalized = '\n'.join(cleaned_lines)
     normalized = re.sub(r'\n{3,}', '\n\n', normalized)
-    normalized = re.sub(r'(\d)\s+\.\s+(\d)', r'\1.\2', normalized)
-    normalized = re.sub(r'\s+([,.;:!?/])', r'\1', normalized)
+    if is_ocr:
+        normalized = re.sub(r'(\d)[ \t]+\.[ \t]+(\d)', r'\1.\2', normalized)
+        # O lookbehind só tenta no começo de cada sequência de espaços: sem ele, uma sequência longa custa quadrático.
+        normalized = re.sub(r'(?<![ \t])[ \t]+([,.;:!?/])', r'\1', normalized)
     return normalized.strip()

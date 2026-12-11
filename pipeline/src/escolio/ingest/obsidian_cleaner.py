@@ -8,7 +8,7 @@ from pathlib import Path
 
 import typer
 
-OBSIDIAN_VAULT_ROOT = Path(r'C:\Users\ricar\OneDrive\Documentos\Obsidian Vault\Obsidian-Core')
+OBSIDIAN_VAULT_ROOT = Path.home() / 'OneDrive' / 'Documentos' / 'Obsidian Vault' / 'Obsidian-Core'
 SEMANTIC_FRONTMATTER_KEYS = {
     'type',
     'area',

@@ -24,12 +24,4 @@ def test_regressao_texto_digitado_mantem_as_palavras(texto: str) -> None:
     assert palavras.findall(normalize_text(texto)) == palavras.findall(texto)
 
 
-@pytest.mark.parametrize(
-    ('ocr', 'esperado'),
-    [
-        ('RELA TÓRIO DE AVALI AÇÃO', 'RELATÓRIO DE AVALIAÇÃO'),
-        ('1. OBJ ETIVO', '1. OBJETIVO'),
-    ],
-)
-def test_titulo_de_ocr_quebrado_continua_reparado(ocr: str, esperado: str) -> None:
-    assert normalize_text(ocr) == esperado
+# O reparo de título quebrado (RELA TÓRIO, OBJ ETIVO) é coberto no documento inteiro em test_normalizer.py.

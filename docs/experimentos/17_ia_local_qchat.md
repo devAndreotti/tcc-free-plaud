@@ -91,7 +91,7 @@ O prompt da V2 está em `GROUNDED_SYSTEM_PROMPT` (`pipeline/src/escolio/provider
 
 Rodada completa do `benchmark compare` no código da branch `feat/seletor-e-qualidade` (commit `f25e096`), com o prompt V2 e a validação atual.
 
-- **Máquina:** Emerald-Fusion, GTX 1060 6 GB (37/37 camadas na GPU), Ollama 0.40.3.
+- **Máquina:** desktop Linux, GTX 1060 6 GB (37/37 camadas na GPU), Ollama 0.40.3.
 - **Modelo:** `qchat:latest` criado com o Modelfile do PC e base `qwen2.5:3b`, o mesmo blob (`sha256-5ee4f07c…`).
 - **Extrativo:** igual à base (léxica 1,0 / 0,822; vetorial 0,974 / 0,808; híbrida 0,974 / 0,808).
 - **Tempo:** o run qchat inteiro levou 132 s. Não compare com os tempos do PC, que rodou sob pressão de memória.
@@ -125,7 +125,7 @@ Limite: uma rodada por estratégia, com temperatura 0,2. Diferença de 1 ou 2 pe
 
 ## Probe com a validação nova (2026-10-19)
 
-Busca léxica sobre as 73 perguntas (39 positivas, 34 negativas), `qchat:latest`, temperatura 0,2, `top_k` 3, uma rodada por variante. A validação já inclui a abstenção por `NAO_ENCONTRADO` em qualquer posição e o descarte `echoed_title`. Script fora do repositório: `C:\Users\ricar\.claude\jobs\2a72c0ca\tmp\qualidade\probe_qualidade.py`.
+Busca léxica sobre as 73 perguntas (39 positivas, 34 negativas), `qchat:latest`, temperatura 0,2, `top_k` 3, uma rodada por variante. A validação já inclui a abstenção por `NAO_ENCONTRADO` em qualquer posição e o descarte `echoed_title`. Script fora do repositório: `C:\Users\usuario\.claude\jobs\2a72c0ca\tmp\qualidade\probe_qualidade.py`.
 
 | Variante do prompt | Positivas: frase completa (≥ 8 palavras) | Positivas: frase curta | Título copiado | Só marcador | `NAO_ENCONTRADO` | Gerada aceita | Rejeitada pela validação | Abstenção | Negativas respondidas com texto |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|

@@ -46,3 +46,6 @@ UI/build/
 
 .claude/
 screenshots/
+
+# Rascunhos pessoais (currículo, carta): nunca versionar
+samples/manual validetion/new/

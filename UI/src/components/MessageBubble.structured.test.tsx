@@ -273,6 +273,52 @@ describe('MessageBubble com resposta estruturada', () => {
     expect(writeText).toHaveBeenCalledWith(
       'Primeira frase. [2] Segunda frase. [1]\n\nFontes:\n[1] Projetos/Arquitetura.md (100–180)\n[2] Projetos/Pipeline.md (200–280)'
     );
+    expect(await screen.findByText('Copiado')).toBeTruthy();
+  });
+});
+
+describe('MessageBubble - resposta dada durante a indexação', () => {
+  afterEach(() => cleanup());
+
+  const during = (over: Partial<AskResult> = {}): MessageData => ({
+    ...answer({ strategy: 'lexical', ...over }),
+    indexing: { jobId: 'j1', ready: 320, total: 632 },
+  });
+
+  it('com o job rodando, diz quanto já estava no corpus e ainda não oferece perguntar de novo', () => {
+    render(<MessageBubble message={during()} onRetry={vi.fn()} runningJobId="j1" />);
+
+    const notice = screen.getByRole('region', { name: 'Indexação em andamento' });
+    expect(notice.textContent).toContain('Respondida durante a indexação');
+    expect(notice.textContent).toContain('320 de 632 arquivos desta pasta já estavam no corpus');
+    expect(screen.queryByRole('button', { name: 'Perguntar de novo' })).toBeNull();
+  });
+
+  it('quando aquele job termina, Perguntar de novo repete a pergunta com a mesma estratégia', async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    const { rerender } = render(<MessageBubble message={during()} onRetry={onRetry} runningJobId="j1" />);
+
+    rerender(<MessageBubble message={during()} onRetry={onRetry} runningJobId={null} />);
+    expect(screen.getByRole('region', { name: 'Indexação terminada' }).textContent).toContain('Esta resposta usou 320 de 632 arquivos');
+    await user.click(screen.getByRole('button', { name: 'Perguntar de novo' }));
+
+    expect(onRetry).toHaveBeenCalledWith('Como funciona?', 'lexical');
+  });
+
+  it('outro job rodando não é o desta resposta: vale como terminado', () => {
+    render(<MessageBubble message={during()} onRetry={vi.fn()} runningJobId="j2" />);
+    expect(screen.getByRole('button', { name: 'Perguntar de novo' })).toBeTruthy();
+  });
+
+  it('"Não encontrei" durante a indexação também avisa: a nota pode só não ter entrado ainda', () => {
+    render(<MessageBubble message={during({ no_answer: true, status: 'no_answer', answer: null })} onRetry={vi.fn()} runningJobId="j1" />);
+    expect(screen.getByRole('region', { name: 'Indexação em andamento' })).toBeTruthy();
+  });
+
+  it('resposta dada sem job não mostra aviso nenhum', () => {
+    render(<MessageBubble message={answer({})} onRetry={vi.fn()} runningJobId="j1" />);
+    expect(screen.queryByRole('region', { name: /Indexação/ })).toBeNull();
   });
 });
 
@@ -305,8 +351,12 @@ describe('MessageBubble - rodapé da resposta', () => {
       />
     );
 
-    expect(screen.getByText('IA descartada · mostramos o trecho')).toBeTruthy();
+    // O selo fica no cabeçalho; o motivo, num cartão abaixo da resposta.
+    expect(container.querySelector('.msg__head')?.textContent).toContain('IA descartada · mostramos o trecho');
     expect(screen.getByText('A IA citou algo que não está nos trechos')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Por que a IA foi descartada' }).textContent).toContain(
+      'O texto do qchat:latest não passou na conferência com os trechos.'
+    );
     expect(screen.getByText('Afirmação dos trechos.')).toBeTruthy();
     expect(screen.getByText('Detalhes técnicos')).toBeTruthy();
     const details = container.querySelector('details')?.textContent ?? '';
@@ -322,6 +372,19 @@ describe('MessageBubble - rodapé da resposta', () => {
     render(<MessageBubble message={answer({ answer_provider: 'ollama', generated: false, answer_discard_reason: 'motivo_novo' })} />);
 
     expect(screen.getByText('A IA não respondeu com texto a partir dos trechos.')).toBeTruthy();
+  });
+
+  it('IA que falhou (provider_error) diz que o modelo não respondeu, não que foi reprovada', () => {
+    render(
+      <MessageBubble
+        message={answer({ answer_provider: 'ollama', answer_model: 'qchat:latest', generated: false, answer_discard_reason: 'provider_error' })}
+      />
+    );
+
+    expect(screen.getByText('A IA falhou; mostramos o trecho')).toBeTruthy();
+    const notice = screen.getByRole('region', { name: 'Por que a IA foi descartada' }).textContent ?? '';
+    expect(notice).toContain('O qchat:latest não respondeu.');
+    expect(notice).not.toContain('conferência');
   });
 
   it('IA descartada por falta de [n] no texto: diz isso em português', () => {

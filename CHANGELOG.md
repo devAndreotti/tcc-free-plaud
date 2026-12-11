@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fixed the OCR repair in the text normalizer gluing typed Portuguese words ("não há" → "nãohá", "eu vou" → "euvou", "API antiga" → "apiantiga"): complete short words, acronyms, names, roman numerals and code lines are no longer merged; broken OCR headings are still repaired.
+- Added regression tests: the text normalizer keeps typed Portuguese words apart ("não há", "eu vou", "API antiga", roman numerals, code lines).
 - Fixed corpus status reporting every vector as an embedding model mismatch (and a healthy corpus as inconsistent) when the model is configured as `sentence-transformer:<name>`.
 - Renamed the project to Escólio (command `escolio`, wrapper `./es` / `es.ps1`, package `escolio`, app initials "ES").
 - Kept compatibility with the old free-plaud names: `FREE_PLAUD_*` variables (env and `.env`, `ESCOLIO_*` wins), `free_plaud.sqlite3` when `escolio.sqlite3` is missing, `free_plaud_chunks` collection when `escolio_chunks` is missing, `free-plaud:*` localStorage keys migrated on read, and `FREE_PLAUD_ANSWER_API_KEY` migrated to `ESCOLIO_ANSWER_API_KEY` when saving.

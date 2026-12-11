@@ -281,7 +281,7 @@ Cada item traz o problema, a evidência e o que foi feito.
 
 2.2 Runner de 1 slot (fila de jobs)
 - Problema: um único runner executa todos os jobs de todos os PRs em série.
-- Evidência: fatos (runner hermes-ostg02-tcc-runner, 1 slot). Security
+- Evidência: fatos (runner vps-tcc-runner, 1 slot). Security
   audit chegou a 16m38s esperando cache (run 38563746866).
 - Efeito no código: concurrency cancel-in-progress (quality-gate.yml:9-11)
   cancela runs antigas. Resultado: 14 cancelled entre 99 runs (1.2).
@@ -444,7 +444,7 @@ Persistência dupla:
   de rede do runner (ex.: Tailscale) nas fontes do repo.
 - GitHub Actions: quality-gate.yml com 7 jobs (Security audit, Lint,
   Tests & ratchet, Build & smoke, SonarCloud, Docker image gate, PR report).
-  Todos em runs-on: [self-hosted, linux, ostg02, tcc] (fatos).
+  Todos em runs-on: [self-hosted, linux, vps, tcc] (fatos).
 - Caches: npm com cache: npm e cache-dependency-path (quality-gate.yml:39-40).
   O cache do uv está desligado (enable-cache: false, linhas 33-35).
 - Docker gate: scripts/docker-gate.cjs. Em 2026-09-09 o job foi pulado

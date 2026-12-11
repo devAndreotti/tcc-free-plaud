@@ -622,7 +622,7 @@ uv run free-plaud-tui
 No TUI:
 
 1. abrir `Notes`;
-2. selecionar `C:\Users\ricar\OneDrive\Documentos\Obsidian Vault\Obsidian-Core`;
+2. selecionar `C:\Users\usuario\OneDrive\Documentos\Obsidian Vault\Obsidian-Core`;
 3. indexar;
 4. quando primeiro lote commitado aparecer, abrir outra aba:
 

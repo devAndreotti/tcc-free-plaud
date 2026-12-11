@@ -1,10 +1,26 @@
-import { useMemo, useState } from 'react';
-import { bridge, type BenchmarkCompareResult, type BenchmarkStrategySummary } from '../services/bridge';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { bridge, type BenchmarkRunRow, type BenchmarkStrategySummary } from '../services/bridge';
+import {
+  cancelBenchmarkRun,
+  getBenchmarkRun,
+  openBenchmarkRun,
+  setBenchmarkStatus,
+  setBenchmarkSuitePath,
+  startBenchmarkRun,
+  subscribeBenchmarkRun,
+} from '../lib/benchmarkRun';
 import { CopyIcon, FolderIcon, RefreshIcon } from './Icons';
 import { STRATEGY_ORDER, fmt2, fmt3, ms, nameOf, pct } from './benchmarkFormat';
 import BenchmarkAblation from './BenchmarkAblation';
+import BenchmarkAnswers from './BenchmarkAnswers';
 import BenchmarkCoverage from './BenchmarkCoverage';
 import BenchmarkFaithfulness from './BenchmarkFaithfulness';
+import BenchEmpty, { BenchLoading } from './BenchEmpty';
+import BenchmarkHistory from './BenchmarkHistory';
+import BenchmarkProgress from './BenchmarkProgress';
+import BenchmarkInsights from './BenchmarkInsights';
+import BenchmarkSummary, { BenchmarkPresent } from './BenchmarkSummary';
+import BenchmarkSuitePreview from './BenchmarkSuitePreview';
 
 type Metric = 'mrr' | 'recall_at_3' | 'recall_at_5' | 'recall_at_10' | 'ndcg_at_10';
 const METRICS: { key: Metric; label: string }[] = [
@@ -139,11 +155,44 @@ const CopyPath = ({ format, path }: { format: string; path: string }) => {
 };
 
 const BenchmarkPanel = () => {
-  const [suitePath, setSuitePath] = useState('');
-  const [result, setResult] = useState<BenchmarkCompareResult | null>(null);
-  const [isRunning, setIsRunning] = useState(false);
-  const [status, setStatus] = useState('');
+  const { suitePath, result, isRunning, job, status, ranModel } = useSyncExternalStore(subscribeBenchmarkRun, getBenchmarkRun);
+  const [runs, setRuns] = useState<BenchmarkRunRow[]>([]);
+  const [presenting, setPresenting] = useState(false);
   const [scope, setScope] = useState<Scope>('corpus');
+  // Medir também a resposta da IA: só faz sentido com uma IA nas Fontes de IA.
+  const [answerSource, setAnswerSource] = useState<{ provider: string; model: string | null } | null>(null);
+  const [withAnswer, setWithAnswer] = useState(false);
+  const hasAi = Boolean(answerSource && answerSource.provider !== 'extractive');
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(bridge.getBackendSettings?.({ doctor: false }))
+      .then((settings) => {
+        if (active && settings) setAnswerSource({ provider: settings.answer_provider, model: settings.answer_model ?? null });
+      })
+      .catch(() => {
+        // Sem as configurações, a opção fica desligada e a comparação roda só com a busca.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Rodadas gravadas: recarrega ao abrir a tela e quando uma comparação termina.
+  const lastId = result?.comparison_id;
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(bridge.listBenchmarkRuns?.())
+      .then((rows) => {
+        if (active) setRuns(rows ?? []);
+      })
+      .catch(() => {
+        // Sem o histórico, a tela segue só com a comparação atual.
+      });
+    return () => {
+      active = false;
+    };
+  }, [lastId]);
 
   const corpus = result?.corpus ?? null;
   const activeScope: Scope = corpus ? scope : 'notes';
@@ -168,32 +217,21 @@ const BenchmarkPanel = () => {
     try {
       const selected = await bridge.selectBenchmarkSuite();
       if (selected) {
-        setSuitePath(selected);
-        setStatus('');
+        setBenchmarkSuitePath(selected);
+        setBenchmarkStatus('');
       }
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Falha ao selecionar suite.');
+      setBenchmarkStatus(error instanceof Error ? error.message : 'Falha ao selecionar suite.');
     }
   };
 
-  const handleRun = async () => {
+  const handleRun = () => {
     const resolvedSuite = suitePath.trim();
     if (!resolvedSuite) {
-      setStatus('Escolha a suite.json antes de rodar.');
+      setBenchmarkStatus('Escolha a suite.json antes de rodar.');
       return;
     }
-    setIsRunning(true);
-    setStatus('');
-    try {
-      const nextResult = await bridge.runBenchmarkCompare(resolvedSuite);
-      setResult(nextResult);
-      setStatus(`Comparação ${nextResult.comparison_id} concluída.`);
-    } catch (error) {
-      setResult(null);
-      setStatus(error instanceof Error ? error.message : 'Falha ao rodar benchmark.');
-    } finally {
-      setIsRunning(false);
-    }
+    void startBenchmarkRun(resolvedSuite, { answer: withAnswer && hasAi, model: answerSource?.model ?? null });
   };
 
   const snap = result?.settings_snapshot;
@@ -210,6 +248,7 @@ const BenchmarkPanel = () => {
           <p>O mesmo conjunto de perguntas contra as três estratégias de busca.</p>
         </div>
         <div className="page-head__actions">
+          {result && <button type="button" className="btn" onClick={() => setPresenting(true)}>Apresentar</button>}
           <button type="button" className="btn btn--primary" onClick={handleRun} disabled={isRunning || !suitePath.trim()}>
             <RefreshIcon size={14} />
             {isRunning ? 'Rodando…' : 'Rodar comparação'}
@@ -225,7 +264,7 @@ const BenchmarkPanel = () => {
               id="benchmark-suite-path"
               className="mono"
               value={suitePath}
-              onChange={(event) => setSuitePath(event.target.value)}
+              onChange={(event) => setBenchmarkSuitePath(event.target.value)}
               placeholder="data/datasets/suite.json"
             />
           </label>
@@ -233,9 +272,26 @@ const BenchmarkPanel = () => {
             <FolderIcon size={15} />
             Selecionar suite
           </button>
+          {hasAi && (
+            <label className="switch bench__with-answer">
+              <input type="checkbox" checked={withAnswer} disabled={isRunning} onChange={(event) => setWithAnswer(event.target.checked)} />
+              <span className="switch__track" aria-hidden="true" />
+              <span>
+                Medir também a resposta da IA
+                <small>
+                  Usa {answerSource?.model ?? 'o modelo das Fontes de IA'}: cada pergunta passa pela IA, cerca de 3 s por pergunta e
+                  estratégia com a IA local.
+                </small>
+              </span>
+            </label>
+          )}
         </section>
 
+        <BenchmarkSuitePreview path={suitePath} runs={runs} withAnswer={withAnswer && hasAi} />
+
         {status && <p className="queue__status" role="status">{status}</p>}
+
+        {isRunning && job && <BenchmarkProgress job={job} onCancel={() => void cancelBenchmarkRun()} />}
 
         {result && summaries.length > 0 ? (
           <>
@@ -252,8 +308,18 @@ const BenchmarkPanel = () => {
               </div>
             )}
 
-            {sentence && <p className="bench__thesis">{sentence}</p>}
+            {corpus?.queries?.hybrid?.length ? (
+              <>
+                <BenchmarkSummary result={result} runs={runs} onOpenRun={(id) => void openBenchmarkRun(id)} />
+                <BenchmarkInsights key={result.comparison_id} result={result} />
+              </>
+            ) : (
+              sentence && <p className="bench__thesis">{sentence}</p>
+            )}
 
+            <details className="bench-all card" open={!corpus?.queries?.hybrid?.length}>
+              <summary>Todos os números</summary>
+              <div className="bench-all__body">
             <div className="bench__grid">
               <section className="card">
                 <div className="card__head">
@@ -386,28 +452,23 @@ const BenchmarkPanel = () => {
               </div>
             )}
 
+            {corpus && <BenchmarkAnswers summaries={corpus.summaries} model={ranModel} />}
+              </div>
+            </details>
+
             <section className="card" aria-label="Relatórios">
               <div className="card__head"><h2>Relatórios desta comparação</h2></div>
               <CopyPath format="JSON" path={result.json_report_path} />
               <CopyPath format="CSV" path={result.csv_report_path} />
             </section>
           </>
-        ) : isRunning ? (
-          <div className="card queue__empty">
-            <div className="job__bar job__bar--indeterminate" role="status" aria-label="Rodando comparação" />
-            <p><b>Rodando lexical, vetorial e híbrida no mesmo conjunto de perguntas…</b></p>
-            <p>Cada documento da suite é indexado num corpus temporário antes das perguntas. Leva cerca de meio minuto.</p>
-          </div>
         ) : (
-          <div className="card queue__empty">
-            <p><b>Nenhum benchmark executado nesta sessão.</b></p>
-            <p>
-              Escolha uma suite.json com perguntas e as notas esperadas. A comparação roda lexical, vetorial e híbrida
-              com o mesmo top-k e grava os relatórios em JSON e CSV.
-            </p>
-          </div>
+          isRunning ? <BenchLoading /> : <BenchEmpty running={false} />
         )}
+
+        {!isRunning && <BenchmarkHistory runs={runs} currentId={lastId} onOpen={(id) => void openBenchmarkRun(id)} />}
       </div>
+      {presenting && result && <BenchmarkPresent result={result} runs={runs} onClose={() => setPresenting(false)} />}
     </main>
   );
 };

@@ -31,8 +31,11 @@ import {
   type ArrowDirection,
 } from '../lib/graphSelection';
 import { legendEntries, topFolderOf } from '../lib/graphColors';
-import { entryAt, prefersReducedMotion, projectNodes, shouldAnimateEntry } from '../lib/graphMotion';
-import { drawEdges, drawFocus, drawLabels, drawNodes, readPalette, tooltipDetail, type Palette } from './graphDraw';
+import { POP_MS, entryAt, popAt, prefersReducedMotion, projectNodes, ringPhase, shouldAnimateEntry } from '../lib/graphMotion';
+import { drawActive, drawEdges, drawFocus, drawLabels, drawNodes, readPalette, tooltipDetail, type Palette } from './graphDraw';
+import { NoteTitle } from './NoteTitle';
+import { GraphGhost } from './ui/Loading';
+import { subscribeNoteIcons } from '../lib/noteIcons';
 import { GraphIcon } from './Icons';
 import GraphNoLinksHint from './GraphNoLinksHint';
 import GraphLegend from './GraphLegend';
@@ -44,17 +47,25 @@ const MAX_ITER = 300;
 const REDUCED_BATCH_TICKS = 12;
 // Quadros de uma transição de câmera (enquadrar uma pasta): ~240 ms a 60 Hz
 const GLIDE_FRAMES = 14;
+// Ticks depois de mexer num nó arrastado: ~2 s a 60 Hz para os vizinhos acompanharem e assentarem
+const DRAG_TICKS = 120;
 
 // Lista fixa: um array novo a cada render reconstruiria o grafo a cada render
 const NO_LINKS: VaultLink[] = [];
+
+// Tamanho do texto (Aparência) é zoom CSS: getBoundingClientRect e clientX vêm com ele, o layout do canvas não
+const cssZoom = (rect: DOMRect, layoutWidth: number) => (rect.width > 0 && layoutWidth > 0 ? rect.width / layoutWidth : 1);
 
 // Texto de ajuda do canvas para leitores de tela (aria-describedby); as teclas valem com o foco no canvas
 const GRAPH_HELP =
   'Teclado: setas movem a seleção para o nó vizinho na direção da seta; Enter abre a nota selecionada ou enquadra a pasta; ' +
   'Home enquadra o grafo inteiro; Esc limpa a seleção; Tab sai do grafo. ' +
-  'Mouse: clique seleciona (nota abre, pasta enquadra), arraste move, scroll dá zoom, duplo clique enquadra.';
+  'Mouse: clique seleciona (nota abre, pasta enquadra); arrastar um nó o move e os vizinhos acompanham; ' +
+  'arrastar no vazio move a câmera; scroll dá zoom; duplo clique enquadra.';
 
 interface ForceGraphProps {
+  /** Primeira leitura em andamento: mostra o fantasma, não o aviso de vazio. */
+  loading?: boolean;
   vaultNodes: MarkdownNode[];
   /** Ligações [[...]] entre notas (arestas de link), usadas nos modos links e ambos */
   links?: VaultLink[];
@@ -62,9 +73,14 @@ interface ForceGraphProps {
   mode?: GraphMode;
   /** Clique numa nota (sem arrastar) abre a nota; clique em pasta enquadra a pasta */
   onOpenNote?: (noteId: string) => void;
+  /** Nó do arquivo que a indexação está lendo agora: ganha um anel pulsando e o nome ao lado */
+  activeId?: string | null;
 }
 
-const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }: ForceGraphProps) => {
+// Quadros do anel do arquivo em indexação: ~20 por segundo bastam, e o job pode durar minutos
+const RING_FRAME_MS = 50;
+
+const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote, activeId = null, loading = false }: ForceGraphProps) => {
   const canvasRef  = useRef<HTMLCanvasElement>(null);
   const animRef    = useRef<number>(0);
 
@@ -76,13 +92,16 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
   const camRef     = useRef<Camera>({ x: 0, y: 0, scale: 1 });
   const autoFitRef = useRef(true); // desliga quando o usuário arrasta, dá zoom ou enquadra uma pasta
   const graphRef   = useRef<{ nodes: SimNode[]; edges: SimEdge[] }>({ nodes: [], edges: [] });
-  const dragRef    = useRef({ active: false, startX: 0, startY: 0, camX: 0, camY: 0 });
+  // Arrasto: no vazio move a câmera; sobre um nó (nodeId) move o nó, depois de passar da folga do clique (moving)
+  const dragRef    = useRef({ active: false, startX: 0, startY: 0, camX: 0, camY: 0, nodeId: null as string | null, moving: false });
   const hovered    = useRef<string | null>(null);
   const focused    = useRef<string | null>(null); // nota da fonte sob o mouse no chat
   const selectedRef = useRef<string | null>(null); // nó selecionado por clique
   const panRef     = useRef<number>(0);
   const entryStartRef = useRef<number | null>(null); // início da abertura (null = grafo já aberto)
   const modeRef    = useRef<GraphMode>(mode);        // modo do último build (troca de modo reabre)
+  const activeRef  = useRef<string | null>(null);    // arquivo em indexação (anel pulsando)
+  const birthsRef  = useRef(new Map<string, number>()); // quando cada nó recém-chegado entrou (cresce por POP_MS)
 
   const [tooltip, setTooltip] = useState<Tooltip | null>(null);
   // Texto da região aria-live: "Selecionado: <nome>, N ligações" (vazio sem seleção)
@@ -114,10 +133,21 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
     // Posições exibidas: a abertura radial do centro até a simulação (ver graphMotion.ts)
     const shown = projectNodes(nodes, logW.current / 2, logH.current / 2, entryAt(entryStartRef.current, performance.now()));
     ctx.globalAlpha = chain.length > 0 ? 0.3 : 1;
-    const hl = { hoveredId: hovered.current, selectedId: selectedRef.current, sel, scale: cam.scale };
+    const now = performance.now();
+    const births = birthsRef.current;
+    for (const [id, born] of births) if (now - born > POP_MS) births.delete(id);
+    const hl = {
+      hoveredId: hovered.current,
+      selectedId: selectedRef.current,
+      sel,
+      scale: cam.scale,
+      popOf: births.size > 0 ? (id: string) => popAt(births.get(id), now) : undefined,
+    };
     drawEdges(ctx, shown, edges, pal, cam, sel);
     drawNodes(ctx, shown, pal, hl);
     drawLabels(ctx, shown, pal, cam, sel, hl.selectedId);
+    const active = activeRef.current ? shown.find((n) => n.id === activeRef.current) : undefined;
+    if (active) drawActive(ctx, active, pal, cam.scale, prefersReducedMotion() ? null : ringPhase(now));
     ctx.globalAlpha = 1;
     if (chain.length > 0) drawFocus(ctx, chain, shown, pal, cam, logW.current);
 
@@ -151,7 +181,7 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
 
     const from = { x: cam.x, y: cam.y };
     const to = { x: logW.current / 2 - n.x * cam.scale, y: logH.current / 2 - n.y * cam.scale };
-    const duration = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 240;
+    const duration = prefersReducedMotion() ? 0 : 240;
     const start = performance.now();
     const step = (now: number) => {
       const t = duration ? Math.min(1, (now - start) / duration) : 1;
@@ -199,7 +229,10 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
         for (let i = 0; i < n; i++) tick(nodes, edges, cx, cy);
         left -= n;
         if (left > 0) animRef.current = requestAnimationFrame(batch);
-        else draw();
+        else {
+          animRef.current = 0; // 0 = nenhum loop rodando (o arrasto usa isso para não empilhar passos)
+          draw();
+        }
       };
       batch();
       return;
@@ -212,6 +245,7 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
         animRef.current = requestAnimationFrame(() => loop(i - 1));
       } else {
         // Simulação terminada: a abertura de 600 ms já acabou (são centenas de quadros)
+        animRef.current = 0;
         entryStartRef.current = null;
         draw();
       }
@@ -226,8 +260,14 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
     const modeChanged = modeRef.current !== mode;
     modeRef.current = mode;
     graphRef.current = buildGraph(vaultNodes, logW.current, logH.current, graphRef.current.nodes, links, mode);
-    autoFitRef.current = true;
     const animate = shouldAnimateEntry(prevIds, graphRef.current.nodes.map((n) => n.id), modeChanged);
+    // Desenho novo (1ª carga, outro modo, outra vault) volta a enquadrar; o grafo que cresce mantém o zoom de quem mexeu.
+    if (animate) autoFitRef.current = true;
+    // No grafo que cresce, só os nós que acabaram de entrar crescem; a abertura já anima o desenho inteiro.
+    if (!animate && !prefersReducedMotion()) {
+      const now = performance.now();
+      for (const n of graphRef.current.nodes) if (!prevIds.has(n.id)) birthsRef.current.set(n.id, now);
+    }
     entryStartRef.current = animate ? performance.now() : null;
     // Seleção que sumiu com o grafo (nota apagada, outro modo sem ela) não fica anunciada
     if (selectedRef.current !== null && !graphRef.current.nodes.some((n) => n.id === selectedRef.current)) {
@@ -236,6 +276,26 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
     }
     startLoop(MAX_ITER);
   }, [vaultNodes, links, mode, startLoop]);
+
+  // ── Anel do arquivo em indexação: redesenha enquanto há arquivo; com movimento reduzido, um quadro parado basta ─
+  useEffect(() => {
+    activeRef.current = activeId;
+    if (!activeId || prefersReducedMotion()) {
+      draw();
+      return undefined;
+    }
+    let frame = 0;
+    let last = 0;
+    const pulse = (t: number) => {
+      if (t - last >= RING_FRAME_MS) {
+        last = t;
+        draw();
+      }
+      frame = requestAnimationFrame(pulse);
+    };
+    frame = requestAnimationFrame(pulse);
+    return () => cancelAnimationFrame(frame);
+  }, [activeId, draw]);
 
   // ── ResizeObserver: redimensiona o canvas; só monta o grafo na 1ª medida ─
   useEffect(() => {
@@ -248,7 +308,7 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
         if (width === 0 || height === 0) continue;
 
         const firstMeasure = logW.current === 0;
-        const d = window.devicePixelRatio || 1;
+        const d = (window.devicePixelRatio || 1) * cssZoom(canvas.getBoundingClientRect(), width); // nítido com zoom
         dpr.current    = d;
         logW.current   = width;
         logH.current   = height;
@@ -269,9 +329,12 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
   // ── Redesenha quando o tema troca (as cores vêm dos tokens) ────────────
   useEffect(() => {
     const mo = new MutationObserver(() => draw());
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
     return () => mo.disconnect();
   }, [draw]);
+
+  // Os rótulos mudam com a opção de ícones em Aparência e quando os ícones terminam de carregar.
+  useEffect(() => subscribeNoteIcons(() => draw()), [draw]);
 
   // ── Coordenadas canvas → mundo ──────────────────────────────────────────
   const toWorld = useCallback((cx: number, cy: number) => {
@@ -286,7 +349,8 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
     const rect = canvas.getBoundingClientRect();
     // Acerta onde o nó está desenhado agora (durante a abertura ele ainda está perto do centro)
     const shown = projectNodes(graphRef.current.nodes, logW.current / 2, logH.current / 2, entryAt(entryStartRef.current, performance.now()));
-    return hitTest(shown, toWorld(clientX - rect.left, clientY - rect.top), camRef.current.scale);
+    const k = cssZoom(rect, logW.current);
+    return hitTest(shown, toWorld((clientX - rect.left) / k, (clientY - rect.top) / k), camRef.current.scale);
   }, [toWorld]);
 
   // ── Seleção: nó (ou null para limpar) e o anúncio para leitores de tela ──
@@ -302,10 +366,53 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
     glideTo(frameCamera(nodes, folderSubtreeIds(n.id, edges), logW.current, logH.current));
   }, [glideTo]);
 
+  // Solta o nó arrastado: ele volta a sentir as forças e o grafo assenta (com movimento reduzido, de uma vez)
+  const releaseNode = useCallback(() => {
+    const drag = dragRef.current;
+    const n = drag.moving ? graphRef.current.nodes.find((node) => node.id === drag.nodeId) : undefined;
+    drag.moving = false;
+    drag.nodeId = null;
+    if (canvasRef.current) canvasRef.current.style.cursor = '';
+    if (!n) return;
+    n.fixed = false;
+    startLoop(DRAG_TICKS);
+  }, [startLoop]);
+
+  // Nó arrastado segue o mouse; os vizinhos vêm pelas molas, como no Obsidian
+  const dragNode = useCallback((canvas: HTMLCanvasElement, e: React.MouseEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (!drag.moving && isClick({ x: drag.startX, y: drag.startY }, { x: e.clientX, y: e.clientY })) return;
+    const n = graphRef.current.nodes.find((node) => node.id === drag.nodeId);
+    if (!n) return;
+    if (!drag.moving) {
+      drag.moving = true;
+      autoFitRef.current = false; // a câmera fica parada: o nó vai para onde o mouse está
+      entryStartRef.current = null; // no meio da abertura, o nó passa a ser desenhado onde está de verdade
+      hovered.current = null;
+      setTooltip(null);
+    }
+    canvas.style.cursor = 'grabbing';
+    const rect = canvas.getBoundingClientRect();
+    const k = cssZoom(rect, logW.current);
+    const p = toWorld((e.clientX - rect.left) / k, (e.clientY - rect.top) / k);
+    n.fixed = true;
+    n.x = p.x;
+    n.y = p.y;
+    // Seguir o mouse é ação de quem arrasta, não animação; com movimento reduzido os vizinhos esperam soltar.
+    // Com o loop rodando, o próximo quadro já desenha o nó: um passo da física por quadro, não um por evento
+    // do mouse (com 600+ notas cada passo custa ~10 ms, e o mouse manda até 125 eventos por segundo).
+    if (prefersReducedMotion()) draw();
+    else if (!animRef.current) startLoop(DRAG_TICKS);
+  }, [toWorld, draw, startLoop]);
+
   // ── Hover + pan ─────────────────────────────────────────────────────────
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (dragRef.current.active && dragRef.current.nodeId) {
+      dragNode(canvas, e);
+      return;
+    }
     const found = nodeUnder(e.clientX, e.clientY);
     const cam = camRef.current;
     canvas.style.cursor = found ? 'pointer' : '';
@@ -329,21 +436,31 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
 
     if (dragRef.current.active) {
       autoFitRef.current = false;
-      camRef.current.x = dragRef.current.camX + (e.clientX - dragRef.current.startX);
-      camRef.current.y = dragRef.current.camY + (e.clientY - dragRef.current.startY);
+      const k = cssZoom(canvas.getBoundingClientRect(), logW.current);
+      camRef.current.x = dragRef.current.camX + (e.clientX - dragRef.current.startX) / k;
+      camRef.current.y = dragRef.current.camY + (e.clientY - dragRef.current.startY) / k;
       draw();
     }
-  }, [nodeUnder, draw]);
+  }, [nodeUnder, draw, dragNode]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    dragRef.current = { active: true, startX: e.clientX, startY: e.clientY, camX: camRef.current.x, camY: camRef.current.y };
-  }, []);
+    const hit = nodeUnder(e.clientX, e.clientY);
+    dragRef.current = {
+      active: true, startX: e.clientX, startY: e.clientY, camX: camRef.current.x, camY: camRef.current.y,
+      nodeId: hit?.id ?? null, moving: false,
+    };
+  }, [nodeUnder]);
 
   // Soltar sem ter arrastado é clique: seleciona o nó (nota abre; pasta enquadra) ou limpa no vazio
   const handleMouseUp = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
     if (!drag.active) return; // soltou o botão vindo de fora do canvas
     drag.active = false;
+    if (drag.moving) {
+      releaseNode();
+      return;
+    }
+    drag.nodeId = null;
     if (!isClick({ x: drag.startX, y: drag.startY }, { x: e.clientX, y: e.clientY })) return;
 
     const hit = nodeUnder(e.clientX, e.clientY);
@@ -352,14 +469,17 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
       return;
     }
     selectNode(hit);
+    // Pendente ainda não tem nota: selecionar já mostra o nome e a situação no tooltip.
+    if (hit.pending) return;
     if (hit.kind === 'note') onOpenNote?.(hit.id);
     else frameFolder(hit);
-  }, [nodeUnder, selectNode, frameFolder, onOpenNote]);
+  }, [nodeUnder, selectNode, frameFolder, onOpenNote, releaseNode]);
 
   const handleMouseLeave = useCallback(() => {
     dragRef.current.active = false;
+    releaseNode();
     if (hovered.current !== null) { hovered.current = null; setTooltip(null); draw(); }
-  }, [draw]);
+  }, [draw, releaseNode]);
 
   // Volta a enquadrar o grafo inteiro (duplo clique e Home); cancela um deslize de câmera em curso
   const fitAll = useCallback(() => {
@@ -391,7 +511,9 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
       setAnnouncement('Nenhum nó selecionado: use as setas para escolher um');
       return;
     }
-    if (cur.kind === 'note') {
+    if (cur.pending) {
+      setAnnouncement(`${cur.label}: lida, aguardando gravação`);
+    } else if (cur.kind === 'note') {
       setAnnouncement(`Abrindo nota: ${cur.label}`);
       onOpenNote?.(cur.id);
     } else {
@@ -429,8 +551,9 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
     if (!canvas) return;
     autoFitRef.current = false;
     const rect   = canvas.getBoundingClientRect();
-    const mx     = e.clientX - rect.left;
-    const my     = e.clientY - rect.top;
+    const k      = cssZoom(rect, logW.current);
+    const mx     = (e.clientX - rect.left) / k;
+    const my     = (e.clientY - rect.top) / k;
     const cam    = camRef.current;
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
     const ns     = Math.max(0.05, Math.min(5, cam.scale * factor));
@@ -455,6 +578,7 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
   }, [handleWheel, empty]);
 
   if (vaultNodes.length === 0) {
+    if (loading) return <GraphGhost />;
     return (
       <div className="force-graph force-graph--empty">
         <GraphIcon size={20} />
@@ -490,7 +614,7 @@ const ForceGraph = ({ vaultNodes, links = NO_LINKS, mode = 'ambos', onOpenNote }
           style={{ left: tooltip.x, top: tooltip.y }}
           aria-hidden="true"
         >
-          <span className="force-graph__tooltip-label">{tooltip.label}</span>
+          <span className="force-graph__tooltip-label"><NoteTitle text={tooltip.label} /></span>
           <span className="force-graph__tooltip-detail">{tooltip.detail}</span>
         </div>
       )}

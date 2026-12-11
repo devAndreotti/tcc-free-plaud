@@ -1,5 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import { readThemeChoice, saveThemeChoice, type ThemeChoice } from '../theme';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangleIcon,
@@ -8,19 +7,27 @@ import {
   ContrastIcon,
   DownloadIcon,
   MicIcon,
-  RefreshIcon,
   SlidersIcon,
   StarsIcon,
   VaultIcon,
-  XCircleIcon,
   XIcon,
 } from './Icons';
+import AppearanceFields from './AppearanceFields';
 import MomentumRail from './MomentumRail';
 import Select from './Select';
 import VaultsTab from './VaultsTab';
 import { VaultGlyph } from './VaultGlyph';
 import { useVaults } from '../hooks/useVaults';
-import { checkLabel, groupChecks } from '../lib/doctorChecks';
+import { AiSourcesPane } from './AiSourcesPane';
+import { AdvancedLocked, AdvancedPane } from './AdvancedPane';
+import DoctorPanel from './DoctorPanel';
+import MicTest from './MicTest';
+import { DoctorSkeleton } from './DoctorPanel';
+import { getDoctorSnapshot, lastDoctorStats, refreshDoctor, rememberDoctorStats, subscribeDoctor } from '../lib/doctorReport';
+import { SettingsTabSkeleton, SkLines } from './ui/Loading';
+import { GroupCard, Segmented, SectionHead, Stepper } from './ui/Controls';
+import { Glyph, type GlyphName } from './ui/Glyph';
+import './settings-redesign.css';
 import {
   bridge,
   type BackendSettings,
@@ -57,6 +64,8 @@ const PROVIDER_DEFAULT_URL: Record<string, string> = {
 };
 const PROVIDER_LABEL: Record<string, string> = { ollama: 'Ollama', lmstudio: 'LM Studio', 'openai-compatible': 'provedor' };
 // IA local: os modelos instalados aparecem sozinhos ao abrir a aba (remoto só lista no botão).
+const PROVIDER_ICON: Record<string, GlyphName> = { extractive: 'list', ollama: 'cube', lmstudio: 'server', 'openai-compatible': 'cloud' };
+const PROVIDER_HOST: Record<string, string> = { extractive: 'sem modelo', ollama: 'localhost:11434', lmstudio: 'localhost:1234', 'openai-compatible': 'URL + chave' };
 const LOCAL_PROVIDERS = new Set(['ollama', 'lmstudio']);
 
 // "3.1B · Q4_K_M · 2,3 GB" com o que o Ollama informa; o LM Studio não manda esses dados.
@@ -69,17 +78,19 @@ const modelDescription = (details: Record<string, unknown>) => {
 
 export type SettingsTab = 'geral' | 'vaults' | 'ia' | 'voz' | 'avancado' | 'aparencia';
 
+// Elementos que recebem foco com Tab; o contêiner do modal (tabIndex -1) fica de fora.
+const FOCUSABLE_SELECTOR = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
-  { id: 'geral', label: 'Geral' },
+  { id: 'geral', label: 'Diagnóstico' },
   { id: 'vaults', label: 'Vaults' },
-  { id: 'ia', label: 'IA' },
+  { id: 'ia', label: 'Fontes de IA' },
   { id: 'voz', label: 'Voz' },
   { id: 'avancado', label: 'Avançado' },
   { id: 'aparencia', label: 'Aparência' },
 ];
 
-// Avançado fica escondido: "Desbloquear avançado" libera a aba depois de alguns cliques, e a liberação fica gravada.
-const ADVANCED_UNLOCK_CLICKS = 5;
+// Avançado começa bloqueado: a aba explica o que tem dentro e libera depois da confirmação; a liberação fica gravada.
 const ADVANCED_UNLOCK_KEY = 'escolio.avancadoLiberado';
 
 function readAdvancedUnlocked(): boolean {
@@ -141,25 +152,20 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
   const [isTestingProvider, setIsTestingProvider] = useState(false);
   const [isListingModels, setIsListingModels] = useState(false);
   const [modelDiscovery, setModelDiscovery] = useState<ModelDiscoveryResult | null>(null);
-  const [activeTab, setActiveTab] = useState<SettingsTab>('voz');
+  const [activeTab, setActiveTab] = useState<SettingsTab>('geral');
   const [toast, setToast] = useState<Toast | null>(null);
   const [voiceModels, setVoiceModels] = useState<VoiceModelInfo[]>([]);
+  const [voiceLoaded, setVoiceLoaded] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [downloadJob, setDownloadJob] = useState<VoiceModelDownloadSnapshot | null>(null);
   const [downloadError, setDownloadError] = useState('');
-  const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice);
   const [advancedUnlocked, setAdvancedUnlocked] = useState(readAdvancedUnlocked);
-  const [advancedClicks, setAdvancedClicks] = useState(0);
-  // Sem a aba liberada, "Avançado" não aparece e nunca é o painel exibido.
-  const currentTab: SettingsTab = activeTab === 'avancado' && !advancedUnlocked ? 'geral' : activeTab;
+  const currentTab: SettingsTab = activeTab;
 
-  const handleAdvancedUnlockClick = () => {
-    if (advancedClicks + 1 < ADVANCED_UNLOCK_CLICKS) {
-      setAdvancedClicks(advancedClicks + 1);
-      return;
-    }
+  // Liberar o Avançado: a aba bloqueada explica o que tem dentro e o usuário confirma; fica gravado.
+  const handleUnlockAdvanced = () => {
     saveAdvancedUnlocked();
     setAdvancedUnlocked(true);
-    setAdvancedClicks(0);
   };
 
   // Esconde o Avançado de novo e apaga a liberação gravada.
@@ -170,9 +176,6 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
       // Sem storage não há liberação gravada para apagar.
     }
     setAdvancedUnlocked(false);
-    setAdvancedClicks(0);
-    // Sem isso, desbloquear de novo abriria direto a aba que ficou marcada como ativa.
-    if (activeTab === 'avancado') setActiveTab('geral');
   };
 
   const { active } = useVaults();
@@ -204,12 +207,42 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, requestClose]);
 
-  // Foca o modal quando abre (acessibilidade)
+  // Foca o modal quando abre (acessibilidade) e devolve o foco a quem abriu ao fechar.
   useEffect(() => {
-    if (isOpen) modalRef.current?.focus();
+    if (!isOpen) return undefined;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    modalRef.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [isOpen]);
+
+  // Tab e Shift+Tab circulam dentro do modal: no último vai ao primeiro, no primeiro vai ao último.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleTab = (e: KeyboardEvent) => {
+      const modal = modalRef.current;
+      if (e.key !== 'Tab' || !modal) return;
+      const items = Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      const inside = active instanceof Node && modal.contains(active);
+      if (e.shiftKey && (!inside || active === first || active === modal)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (!inside || active === last)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleTab);
+    return () => document.removeEventListener('keydown', handleTab);
   }, [isOpen]);
 
   const [isRunningDoctor, setIsRunningDoctor] = useState(false);
+  const { report: doctorReport, running: doctorRunning } = useSyncExternalStore(subscribeDoctor, getDoctorSnapshot);
 
   useEffect(() => {
     if (toast?.tone !== 'ok') return undefined;
@@ -219,8 +252,13 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
 
   useEffect(() => {
     if (!isOpen) return;
-    bridge.getBackendSettings()
+    // O Diagnóstico leva segundos: as abas não esperam por ele, e a dele mostra o último resultado enquanto atualiza.
+    refreshDoctor().catch((error) => {
+      console.error('[SettingsModal] Erro ao rodar o diagnóstico:', error);
+    });
+    bridge.getBackendSettings({ doctor: false })
       .then((settings) => {
+        rememberDoctorStats(settings);
         setBackendSettings(settings);
         setSettingDrafts(draftsFrom(settings));
         setIsConfirmingKeyRemoval(false);
@@ -228,15 +266,17 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
       })
       .catch((error) => {
         console.error('[SettingsModal] Erro ao carregar settings do backend:', error);
-      });
+      })
+      .finally(() => setSettingsLoaded(true));
   }, [isOpen]);
 
   // Roda o Doctor de novo sem descartar o que o usuário já editou.
   const handleRerunDoctor = async () => {
     setIsRunningDoctor(true);
     try {
-      const settings = await bridge.getBackendSettings();
-      setBackendSettings((prev) => (prev ? { ...prev, doctor: settings.doctor, notes_count: settings.notes_count, sqlite_chunks_count: settings.sqlite_chunks_count } : settings));
+      const [settings] = await Promise.all([bridge.getBackendSettings({ doctor: false }), refreshDoctor()]);
+      rememberDoctorStats(settings);
+      setBackendSettings((prev) => (prev ? { ...prev, doctor: settings.doctor ?? prev.doctor, notes_count: settings.notes_count, sqlite_chunks_count: settings.sqlite_chunks_count } : settings));
     } catch (error) {
       setToast({ tone: 'error', text: error instanceof Error ? error.message : 'Falha ao rodar o diagnóstico.' });
     } finally {
@@ -272,9 +312,12 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
       .then(setVoiceModels)
       .catch((error) => {
         console.error('[SettingsModal] Erro ao listar modelos de voz:', error);
-      });
+      })
+      .finally(() => setVoiceLoaded(true));
   }, [isOpen]);
 
+  // Antes de os ajustes chegarem, as abas que dependem deles mostram o esqueleto; Aparência e Avançado bloqueado não esperam nada.
+  const skeletonTab = !backendSettings && !settingsLoaded && (currentTab === 'ia' || currentTab === 'voz' || (currentTab === 'avancado' && advancedUnlocked)) ? currentTab : null;
   const selectableVoiceModels = voiceModels.filter((model) => model.selectable);
   const selectedVoiceModel = selectableVoiceModels.find((model) => model.id === settingDrafts.audio_model) ?? null;
   const vadModel = voiceModels.find((model) => model.id === 'silero-vad') ?? null;
@@ -530,7 +573,14 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
         )}
       </div>
 
-      {options.length > 0 ? (
+      {options.length >= 2 && options.length <= 4 && !overrideOptions && options.every((option) => option.label.length <= 18 && !option.description) ? (
+        <Segmented
+          label={row.label}
+          value={draft}
+          options={options.map((option) => ({ value: option.value, label: option.label }))}
+          onChange={(value) => setSettingDrafts((prev) => ({ ...prev, [row.key]: value }))}
+        />
+      ) : options.length > 0 ? (
         <Select
           className="settings-control-wide"
           value={draft}
@@ -541,21 +591,27 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
           }
         />
       ) : row.value_type === 'bool' ? (
-        <Select
-          className="settings-control-wide"
-          value={settingDrafts[row.key] ?? 'false'}
-          options={[
-            { value: 'true', label: 'Sim' },
-            { value: 'false', label: 'Não' },
-          ]}
-          ariaLabel={row.label}
-          onChange={(value) =>
-            setSettingDrafts((prev) => ({ ...prev, [row.key]: value }))
-          }
+        <label className="switch settings-switch">
+          <input
+            type="checkbox"
+            checked={settingDrafts[row.key] === 'true'}
+            aria-label={row.label}
+            onChange={(event) => setSettingDrafts((prev) => ({ ...prev, [row.key]: event.target.checked ? 'true' : 'false' }))}
+          />
+          <span className="switch__track" aria-hidden="true" />
+          <span>{settingDrafts[row.key] === 'true' ? 'Sim' : 'Não'}</span>
+        </label>
+      ) : row.value_type === 'int' ? (
+        <Stepper
+          label={row.label}
+          value={settingDrafts[row.key] ?? ''}
+          min={row.min ?? 0}
+          max={row.max ?? undefined}
+          onChange={(value) => setSettingDrafts((prev) => ({ ...prev, [row.key]: value }))}
         />
       ) : (
         <input
-          type={row.value_type === 'int' || row.value_type === 'float' ? 'number' : 'text'}
+          type={row.value_type === 'float' ? 'number' : 'text'}
           className="vault-picker__input settings-control-wide"
           value={settingDrafts[row.key] ?? ''}
           placeholder={row.placeholder ?? ''}
@@ -575,8 +631,10 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
 
   if (!isOpen) return null;
 
-  const doctor = backendSettings?.doctor;
-  const doctorTotal = doctor ? doctor.ok_count + doctor.warning_count + doctor.error_count : 0;
+  const doctor = doctorReport ?? backendSettings?.doctor;
+  const doctorStats = backendSettings
+    ? { notes: backendSettings.notes_count, sqlite: backendSettings.sqlite_chunks_count, vectors: backendSettings.vector_chunks_count }
+    : lastDoctorStats();
   const audioRows = backendSettings?.settings_catalog.filter((row) => row.group === 'Áudio' && !row.secret) ?? [];
   const audioModelRow = audioRows.find((row) => row.key === 'audio_model') ?? null;
   const audioLanguageRow = audioRows.find((row) => row.key === 'audio_language') ?? null;
@@ -611,7 +669,11 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
   if (modelOptions.length > 0 && draftModel && !modelOptions.some((option) => option.value === draftModel)) {
     modelOptions.push({ value: draftModel, label: draftModel, description: `Não está instalado no ${providerLabel}: escolha um da lista.` });
   }
-  const iaCatalogRows = backendSettings?.settings_catalog.filter((row) => IA_CATALOG_KEYS.includes(row.key) && !row.secret) ?? [];
+  const providerRow = backendSettings?.settings_catalog.find((row) => row.key === 'answer_provider') ?? null;
+  const modelRow = backendSettings?.settings_catalog.find((row) => row.key === 'answer_model') ?? null;
+  const urlRow = backendSettings?.settings_catalog.find((row) => row.key === 'answer_base_url') ?? null;
+  const providerRecommended = providerRow?.options.find((option) => option.value === String(providerRow.recommended))?.label;
+  const providerChoice = providerRow?.options.find((option) => option.value === draftProvider)?.description;
   const advancedRows = backendSettings?.settings_catalog.filter(
     (row) => !row.secret && row.group !== 'Áudio' && !IA_CATALOG_KEYS.includes(row.key) && !DESKTOP_HIDDEN_KEYS.includes(row.key)
   ) ?? [];
@@ -655,7 +717,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
         {/* Corpo do modal: navegação lateral + painel da aba ativa */}
         <div className="modal__body modal__body--settings">
           <nav className="settings-nav" aria-label="Categorias de configuração">
-            {SETTINGS_TABS.filter((tab) => tab.id !== 'avancado' || advancedUnlocked).map((tab) => (
+            {SETTINGS_TABS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -668,136 +730,113 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
                   return <TabIcon size={16} />;
                 })()}
                 <span>{tab.label}</span>
-                {tab.id === 'geral' && (backendSettings?.doctor?.error_count ?? 0) > 0 && (
+                {tab.id === 'geral' && (doctor?.error_count ?? 0) > 0 && (
                   <span className="settings-nav__dot" aria-label="Diagnóstico com erro" />
+                )}
+                {tab.id === 'avancado' && !advancedUnlocked && (
+                  <span className="settings-nav__lock" aria-hidden="true">
+                    <Glyph name="lock" size={13} />
+                  </span>
                 )}
               </button>
             ))}
-            {!advancedUnlocked && (
-              <button type="button" className="settings-nav__item settings-nav__unlock" onClick={handleAdvancedUnlockClick}>
-                <span>
-                  {advancedClicks > 0
-                    ? `Desbloquear avançado (${advancedClicks}/${ADVANCED_UNLOCK_CLICKS})`
-                    : 'Desbloquear avançado'}
-                </span>
-              </button>
-            )}
-            {advancedUnlocked && (
-              <button type="button" className="settings-nav__item settings-nav__unlock" onClick={handleHideAdvanced}>
-                <span>Ocultar Avançado</span>
-              </button>
-            )}
           </nav>
 
           <div className="settings-panel">
-            {currentTab ==='geral' && (
-              <section className="settings-section" aria-labelledby="settings-doctor">
-                <h3 id="settings-doctor" className={`settings-section__title${active ? ' settings-section__title--vault' : ''}`}>
-                  {active ? (
-                    <>
-                      Diagnóstico da vault
-                      <VaultGlyph icon={active.icon} color={active.color} size={12} />
-                      <span>{active.name}</span>
-                    </>
-                  ) : (
-                    'Diagnóstico'
-                  )}
-                </h3>
-                {backendSettings && doctor ? (
-                  <>
-                    <div className={`doctor__summary doctor__summary--${doctor.status}`}>
-                      <span className="doctor__summary-icon" aria-hidden="true">
-                        {doctor.status === 'ok' ? (
-                          <CheckCircleIcon size={18} />
-                        ) : doctor.status === 'error' ? (
-                          <XCircleIcon size={18} />
-                        ) : (
-                          <AlertTriangleIcon size={18} />
-                        )}
+            {currentTab === 'geral' &&
+              (doctorStats && doctor ? (
+                <DoctorPanel
+                  title={
+                    active ? (
+                      <span className="doctor-title">
+                        Diagnóstico da vault
+                        <VaultGlyph icon={active.icon} color={active.color} size={12} />
+                        <span>{active.name}</span>
                       </span>
-                      <div>
-                        <b>
-                          {doctor.error_count > 0
-                            ? `${doctor.error_count} ${doctor.error_count === 1 ? 'verificação com erro' : 'verificações com erro'}`
-                            : doctor.warning_count > 0
-                              ? `${doctor.warning_count} ${doctor.warning_count === 1 ? 'aviso' : 'avisos'}`
-                              : 'Tudo certo'}
-                        </b>
-                        <span className="doctor__summary-meta">
-                          {doctorTotal} {doctorTotal === 1 ? 'verificação' : 'verificações'} · {doctor.latency_ms} ms
-                        </span>
-                      </div>
-                      <button type="button" className="btn" onClick={handleRerunDoctor} disabled={isRunningDoctor}>
-                        <RefreshIcon size={14} />
-                        {isRunningDoctor ? 'Verificando…' : 'Verificar de novo'}
-                      </button>
-                    </div>
-                    <dl className="doctor__stats">
-                      <div className="doctor__stat">
-                        <dt>Notas</dt>
-                        <dd className="mono">{backendSettings.notes_count.toLocaleString('pt-BR')}</dd>
-                      </div>
-                      <div className="doctor__stat">
-                        <dt>Trechos no SQLite</dt>
-                        <dd className="mono">{backendSettings.sqlite_chunks_count.toLocaleString('pt-BR')}</dd>
-                      </div>
-                      <div className="doctor__stat">
-                        <dt>Vetores no Chroma</dt>
-                        <dd className="mono">{backendSettings.vector_chunks_count.toLocaleString('pt-BR')}</dd>
-                      </div>
-                    </dl>
-                    {groupChecks(doctor.checks).map((group) => (
-                      <Fragment key={group.id}>
-                        <h4 className="doctor__group">{group.title}</h4>
-                        <ul className="doctor__checks">
-                          {group.checks.map((check) => (
-                            <li key={check.code} className={`doctor__check doctor__check--${check.status}`}>
-                              {check.status === 'ok' ? <CheckCircleIcon size={15} /> : check.status === 'warning' ? <AlertTriangleIcon size={15} /> : <XCircleIcon size={15} />}
-                              <div>
-                                <span className="doctor__label">{checkLabel(check.code)}</span>
-                                <span className="doctor__msg">{check.message}</span>
-                                {check.action && check.status !== 'ok' && <span className="doctor__action">{check.action}</span>}
-                              </div>
-                              <span className="doctor__meta mono">
-                                {check.latency_ms != null && check.latency_ms >= 100 ? `${check.code} · ${check.latency_ms} ms` : check.code}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </Fragment>
-                    ))}
-                  </>
-                ) : (
-                  <div className="settings-item settings-item--stacked" aria-label="Carregando diagnóstico">
-                    <div className="skeleton-box skeleton-box--path" />
-                    <div className="skeleton-box skeleton-box--meta" />
-                  </div>
-                )}
-              </section>
-            )}
+                    ) : (
+                      'Diagnóstico'
+                    )
+                  }
+                  doctor={doctor}
+                  stats={doctorStats}
+                  running={isRunningDoctor || doctorRunning}
+                  onRerun={handleRerunDoctor}
+                />
+              ) : (
+                <section className="settings-section" aria-labelledby="settings-doctor">
+                  <SectionHead icon="pulse" id="settings-doctor" title="Diagnóstico" lede="Confere índice, IA e voz da vault ativa." />
+                  <DoctorSkeleton />
+                </section>
+              ))}
 
             {currentTab ==='vaults' && <VaultsTab onOpenQueue={() => onOpenQueue?.()} />}
 
-            {currentTab ==='ia' && (
+            {skeletonTab && <SettingsTabSkeleton tab={skeletonTab} />}
+
+            {currentTab ==='ia' && !skeletonTab && (
               <section className="settings-section" aria-labelledby="settings-ai">
-                <h3 id="settings-ai" className="settings-section__title">
-                  IA
-                </h3>
-                <p className="settings-section__lede">Como a resposta é escrita a partir dos trechos das suas notas.</p>
+                <SectionHead icon="stars" id="settings-ai" title="Fontes de IA" lede="Quem escreve a resposta a partir dos trechos das suas notas. A busca e a transcrição ficam sempre no seu computador." />
 
-                {iaCatalogRows
-                  .filter((row) => isGenerative || row.key === 'answer_provider')
-                  .map((row) => {
-                    // Modelo: lista do que está instalado no provedor; URL: o padrão do provedor escolhido.
-                    if (row.key === 'answer_model' && modelOptions.length > 0) return renderSettingRow(row, modelOptions);
-                    if (row.key === 'answer_base_url') {
-                      return renderSettingRow({ ...row, placeholder: PROVIDER_DEFAULT_URL[draftProvider] ?? row.placeholder });
-                    }
-                    return renderSettingRow(row);
-                  })}
+                <AiSourcesPane
+                  provider={draftProvider}
+                  baseUrl={draftBaseUrl}
+                  keysConfigured={backendSettings?.cloud_keys_configured ?? {}}
+                  onUse={(values) => setSettingDrafts((prev) => ({ ...prev, ...values }))}
+                  onKeySaved={async () => {
+                    setBackendSettings(await bridge.getBackendSettings());
+                    setToast({ tone: 'ok', text: 'Chave salva no .env local.' });
+                  }}
+                />
 
+                <div className="ui-grid ai-manual">
+                  {providerRow && (
+                    <GroupCard
+                      icon="server"
+                      title="Provedor de resposta"
+                      desc="Quem transforma os trechos em resposta."
+                      right={providerRecommended && <span className="pill pill--accent">Recomendado: {providerRecommended}</span>}
+                    >
+                      <div className="ai-manual__tiles" role="radiogroup" aria-label={providerRow.label}>
+                        {providerRow.options.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={draftProvider === option.value}
+                            className="ai-manual__tile ui-tile"
+                            onClick={() => setSettingDrafts((prev) => ({ ...prev, answer_provider: option.value }))}
+                          >
+                            <span className="glyph-badge ai-manual__icon" aria-hidden="true">
+                              <Glyph name={PROVIDER_ICON[option.value] ?? 'server'} size={15} />
+                            </span>
+                            <span className="ai-manual__name">
+                              <strong>{option.label}</strong>
+                              <small className="mono">{PROVIDER_HOST[option.value] ?? ''}</small>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      {providerChoice && <p className="ai-manual__desc">{providerChoice}</p>}
+                    </GroupCard>
+                  )}
+                  {isGenerative && modelRow && (
+                    <GroupCard icon="cube" title="Modelo de resposta" desc="Modelo que escreve a resposta." delay={60} region={false}>
+                      {renderSettingRow(modelRow, modelOptions.length > 0 ? modelOptions : undefined)}
+                    </GroupCard>
+                  )}
+                  {isGenerative && urlRow && (
+                    <GroupCard icon="link" title="Endereço do servidor" desc="Vazio usa o padrão do provedor." delay={120} region={false}>
+                      {renderSettingRow({ ...urlRow, placeholder: PROVIDER_DEFAULT_URL[draftProvider] ?? urlRow.placeholder })}
+                      <button type="button" className="ai-manual__reset" onClick={() => setSettingDrafts((prev) => ({ ...prev, answer_base_url: '' }))}>
+                        Restaurar padrão
+                      </button>
+                    </GroupCard>
+                  )}
                 {isGenerative ? (
-                    <div className="settings-item settings-item--stacked">
+                  <GroupCard icon="pulse" title="Conexão" desc={needsApiKey ? 'Com a sua chave de API.' : 'Sem chave: roda no seu computador.'} delay={180} className="ai-manual__conn">
+                    <div
+                      className={`settings-item settings-item--stacked conn-card${isTestingProvider || isListingModels ? ' conn-card--testing' : discovered?.status === 'ok' ? ' conn-card--ok' : discovered ? ' conn-card--offline' : ''}`}
+                    >
                     <div className="settings-item__info">
                       <span className="settings-item__label">{needsApiKey ? 'API key' : 'Conexão'}</span>
                       <span className="settings-item__description">
@@ -807,6 +846,14 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
                       </span>
                     </div>
 
+                    <svg key={discovered ? `${discovered.status}-${discovered.latency_ms}` : 'idle'} className="conn-art" viewBox="0 0 300 56" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <g className="conn-art__pc"><rect x="18" y="6" width="52" height="32" rx="5" /><path d="M34 50h20M44 38v12" /></g>
+                      <path className="conn-art__line" d="M80 22H220" />
+                      <circle className="conn-art__probe" cx="80" cy="22" r="4" />
+                      <g className="conn-art__x"><circle cx="150" cy="22" r="11" /><path d="M145 17l10 10M155 17l-10 10" /></g>
+                      <g className="conn-art__ok"><circle cx="150" cy="22" r="11" /><path d="M145 22l3.5 3.5L155 18" /></g>
+                      <g className="conn-art__srv"><rect x="230" y="4" width="52" height="16" rx="4" /><rect x="230" y="24" width="52" height="16" rx="4" /><path d="M238 12h.01M238 32h.01" /></g>
+                    </svg>
                     <div className="vault-picker" role="group" aria-label={needsApiKey ? 'Salvar API key local' : `Conexão com o ${providerLabel}`}>
                       {needsApiKey && (
                         <>
@@ -884,16 +931,15 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
                       </div>
                     )}
                   </div>
+                  </GroupCard>
                 ) : null}
+                </div>
               </section>
             )}
 
-            {currentTab ==='voz' && (
+            {currentTab ==='voz' && !skeletonTab && (
               <section className="settings-section" aria-labelledby="settings-voz">
-                <h3 id="settings-voz" className="settings-section__title">
-                  Voz
-                </h3>
-                <p className="settings-section__lede">Transcrição local da pergunta falada: nada sai do seu computador.</p>
+                <SectionHead icon="mic" id="settings-voz" title="Voz" lede="Transcrição local da pergunta falada: nada sai do seu computador." />
 
                 <div className="settings-item settings-item--stacked">
                   <div className="settings-item__info">
@@ -906,7 +952,11 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
                     </span>
                   </div>
 
-                  {selectableVoiceModels.length > 0 ? (
+                  {!voiceLoaded ? (
+                    <div className="load-wait ui-grid" aria-label="Carregando modelos de voz" role="status">
+                      {[0, 1, 2].map((key) => <div key={key} className="ui-card" style={{ padding: 14 }}><SkLines widths={['60%', '82%', '30%']} /></div>)}
+                    </div>
+                  ) : selectableVoiceModels.length > 0 ? (
                     <MomentumRail className="voice-models" role="radiogroup" aria-label={audioModelRow?.label ?? 'Modelo de transcrição (voz)'}>
                       {selectableVoiceModels.map((model) => {
                         const checked = settingDrafts.audio_model === model.id;
@@ -973,8 +1023,11 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
                   )}
                 </div>
 
-                {audioLanguageRow && renderSettingRow(audioLanguageRow, audioLanguageOptions)}
-                {otherAudioRows.map((row) => renderSettingRow(row))}
+                <div className="ui-grid voz-grid">
+                  {audioLanguageRow && renderSettingRow(audioLanguageRow, audioLanguageOptions)}
+                  {otherAudioRows.map((row) => renderSettingRow(row))}
+                  <MicTest />
+                </div>
 
                 {vadModel && (
                   <div className="settings-item settings-item--stacked">
@@ -988,93 +1041,36 @@ const SettingsModal = ({ isOpen, onClose, initialTab, onOpenQueue }: SettingsMod
               </section>
             )}
 
-            {currentTab ==='avancado' && (
-              <>
-                <section className="settings-section" aria-labelledby="settings-presets">
-                  <h3 id="settings-presets" className="settings-section__title">
-                    Presets
-                  </h3>
-                  <p className="settings-section__lede">Combinações prontas de busca e indexação. Aplicar grava na hora.</p>
-                  {backendSettings?.settings_presets.map((preset) => (
-                    <div key={preset.key} className="settings-item settings-item--stacked">
-                      <div className="settings-item__info">
-                        <span className="settings-item__label">{preset.label}</span>
-                        <span className="settings-item__description">{preset.description}</span>
-                        <dl className="preset__values">
-                          {Object.entries(preset.values).filter(([key]) => !DESKTOP_HIDDEN_KEYS.includes(key)).map(([key, value]) => (
-                            <div key={key}>
-                              <dt>{catalogLabel(key)}</dt>
-                              <dd className="mono">{String(value)}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn--sm preset__apply"
-                        onClick={() => handleApplyPreset(preset.key)}
-                        disabled={Boolean(applyingPreset) || pendingChanges > 0}
-                        title={pendingChanges > 0 ? 'Salve ou descarte antes de aplicar' : undefined}
-                        aria-label={`Aplicar preset ${preset.label}`}
-                      >
-                        {applyingPreset === preset.key ? 'Aplicando…' : 'Aplicar'}
-                      </button>
-                    </div>
-                  ))}
-                </section>
-
-                <div className="settings-divider" aria-hidden="true" />
-
-                <section className="settings-section" aria-labelledby="settings-advanced">
-                  <h3 id="settings-advanced" className="settings-section__title">
-                    Avançado
-                  </h3>
-                  <p className="settings-section__lede">Ajustes finos de busca, trechos e indexação. Mude só se souber o efeito.</p>
-                  {advancedRows.map((row) => renderSettingRow(row))}
-                </section>
-              </>
-            )}
+            {currentTab === 'avancado' && !skeletonTab &&
+              (advancedUnlocked ? (
+                <AdvancedPane
+                  presets={backendSettings?.settings_presets ?? []}
+                  rows={advancedRows}
+                  catalog={backendSettings?.settings_catalog ?? []}
+                  strategy={settingDrafts.default_ask_strategy}
+                  hiddenKeys={DESKTOP_HIDDEN_KEYS}
+                  applyingPreset={applyingPreset}
+                  pendingChanges={pendingChanges}
+                  catalogLabel={catalogLabel}
+                  renderRow={(row) => renderSettingRow(row)}
+                  onApplyPreset={(key) => void handleApplyPreset(key)}
+                  onHide={handleHideAdvanced}
+                />
+              ) : (
+                <AdvancedLocked onUnlock={handleUnlockAdvanced} />
+              ))}
 
             {currentTab ==='aparencia' && (
               <>
                 <section className="settings-section" aria-labelledby="settings-appearance">
-                  <h3 id="settings-appearance" className="settings-section__title">
-                    Aparência
-                  </h3>
-
-                  <div className="settings-item">
-                    <div className="settings-item__info">
-                      <span className="settings-item__label">Tema</span>
-                      <span className="settings-item__description">
-                        Aparência visual do aplicativo
-                      </span>
-                    </div>
-                    <div className="settings-item__control">
-                      <Select
-                        id="select-theme"
-                        value={theme}
-                        onChange={(value) => {
-                          const choice = value as ThemeChoice;
-                          setTheme(choice);
-                          saveThemeChoice(choice);
-                        }}
-                        ariaLabel="Selecionar tema"
-                        options={[
-                          { value: 'dark', label: 'Escuro' },
-                          { value: 'light', label: 'Claro' },
-                          { value: 'system', label: 'Seguir o sistema' },
-                        ]}
-                      />
-                    </div>
-                  </div>
+                  <SectionHead icon="contrast" id="settings-appearance" title="Aparência" lede="Tema, cor, letra e movimento. Vale na hora, só neste computador." />
+                  <AppearanceFields />
                 </section>
 
                 <div className="settings-divider" aria-hidden="true" />
 
                 <section className="settings-section" aria-labelledby="settings-about">
-                  <h3 id="settings-about" className="settings-section__title">
-                    Sobre
-                  </h3>
+                  <SectionHead icon="info" id="settings-about" title="Sobre" />
 
                   <div className="settings-item">
                     <div className="settings-item__info">

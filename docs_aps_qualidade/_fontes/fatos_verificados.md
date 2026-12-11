@@ -19,7 +19,7 @@ Verificados pelo agente principal. Cite como "verificado em 2026-10-14", indican
 - Mensageria / filas externas: não existe. A "fila" do app é interna (Dropzone, PR #101).
 
 ## CI/CD (`.github/workflows/quality-gate.yml`)
-- Jobs, todos com `runs-on: [self-hosted, linux, ostg02, tcc]`:
+- Jobs, todos com `runs-on: [self-hosted, linux, vps, tcc]`:
   - Security audit;
   - Lint;
   - Tests & ratchet;
@@ -37,10 +37,10 @@ Verificados pelo agente principal. Cite como "verificado em 2026-10-14", indican
   - 0 revisões obrigatórias;
   - enforce_admins = false.
 - Runner:
-  - `hermes-ostg02-tcc-runner`, versão 2.337.0, serviço systemd `actions.runner.devAndreotti-tcc-free-plaud.hermes-ostg02-tcc-runner.service`;
-  - diretório `/mnt/volume-50gb/ci-runners/tcc-free-plaud-runner` (3,9 GB; `_work` 3,5 GB);
+  - `vps-tcc-runner`, versão 2.337.0, serviço systemd `actions.runner.devAndreotti-tcc-free-plaud.vps-tcc-runner.service`;
+  - diretório `/mnt/volume/ci-runners/tcc-free-plaud-runner` (3,9 GB; `_work` 3,5 GB);
   - **1 slot**: os jobs entram em fila; Security audit chegou a levar 16m38s esperando cache.
-  - Host: VM Oracle Cloud (OCI) `hermes-agent-01` / OSTG02, shape VM.Standard.A1.Flex (**ARM aarch64**), região eu-amsterdam-1, Ubuntu (kernel 6.17 oracle), cerca de 11 GiB de RAM, swap extra de 4 GB;
+  - Host: VM Oracle Cloud (OCI) `vps-oracle` / VPS, shape VM.Standard.A1.Flex (**ARM aarch64**), região eu-amsterdam-1, Ubuntu (kernel 6.17 oracle), cerca de 11 GiB de RAM, swap extra de 4 GB;
   - disco raiz de 96 GB (94% usado em 2026-10-14) e volume de 50 GB (83%).
   - A tenancy OCI está no limite Always Free (200 GB de block storage).
   - Adotado no PR #93 (2026-09-21): "ci: self-hosted runner OSTG 0.2". No mesmo PR, o node-version subiu para 22 por causa de uma regressão do undici no Node 20.20 (commit 97b1ece).
