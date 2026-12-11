@@ -9,6 +9,7 @@ de sinônimos para a busca lexical; caminho relativo vale a partir da raiz).
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from escolio.app.config import Settings, get_settings
@@ -42,8 +43,21 @@ def contexto_padrao(settings: Settings | None = None) -> ferramentas.Contexto:
     )
 
 
-def criar_servidor(ctx: ferramentas.Contexto):
+def criar_servidor(ctx: ferramentas.Contexto | Callable[[], ferramentas.Contexto]):
+    """O servidor com as três ferramentas. Com uma função no lugar do contexto, ele só é montado na primeira chamada.
+
+    Montar o contexto carrega o modelo de embedding (20 s em CPU com a máquina ocupada). Feito antes do `initialize`,
+    estourava os 30 s que o Claude Code espera pela conexão; preguiçoso, a conexão é imediata e só a primeira busca
+    espera o modelo.
+    """
     from mcp.server.mcpserver import MCPServer
+
+    pronto: list[ferramentas.Contexto] = [] if callable(ctx) else [ctx]
+
+    def contexto() -> ferramentas.Contexto:
+        if not pronto:
+            pronto.append(ctx())  # type: ignore[operator]
+        return pronto[0]
 
     extra = os.environ.get('ESCOLIO_MCP_INSTRUCOES', '').strip()
     servidor = MCPServer('escolio', instructions=f'{INSTRUCOES} {extra}'.strip())
@@ -56,12 +70,12 @@ def criar_servidor(ctx: ferramentas.Contexto):
         (ex.: "specs/085-procedural-ou-unico"). Devolve `busca_id` e os trechos com caminho e offsets; não gera
         resposta. Guarde o busca_id para `avaliar_busca`.
         """
-        return ferramentas.buscar_trechos(ctx, consulta, top_k=top_k, pasta=pasta)
+        return ferramentas.buscar_trechos(contexto(), consulta, top_k=top_k, pasta=pasta)
 
     @servidor.tool()
     def ler_nota(note_id: str, char_start: int = 0, char_end: int | None = None, busca_id: str | None = None) -> dict:
         """Lê o texto de uma nota (inteira ou de char_start a char_end, até 20 mil caracteres) para ampliar o contexto."""
-        return ferramentas.ler_nota(ctx, note_id, char_start=char_start, char_end=char_end, busca_id=busca_id)
+        return ferramentas.ler_nota(contexto(), note_id, char_start=char_start, char_end=char_end, busca_id=busca_id)
 
     @servidor.tool()
     def avaliar_busca(
@@ -77,11 +91,11 @@ def criar_servidor(ctx: ferramentas.Contexto):
         exata que respondia. `nao_existe`: o corpus não tem a resposta.
         """
         return ferramentas.avaliar_busca(
-            ctx, busca_id, resultado, note_id_certo=note_id_certo, trecho_certo=trecho_certo, comentario=comentario
+            contexto(), busca_id, resultado, note_id_certo=note_id_certo, trecho_certo=trecho_certo, comentario=comentario
         )
 
     return servidor
 
 
 def main() -> None:  # pragma: no cover - sobe o processo stdio
-    criar_servidor(contexto_padrao()).run()
+    criar_servidor(contexto_padrao).run()

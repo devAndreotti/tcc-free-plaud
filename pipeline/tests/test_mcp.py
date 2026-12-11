@@ -199,6 +199,26 @@ def test_servidor_expoe_as_tres_ferramentas(ctx: ferramentas.Contexto, monkeypat
     assert nota['resultado'] == 'certo'
 
 
+def test_servidor_monta_o_contexto_so_na_primeira_chamada(ctx: ferramentas.Contexto) -> None:
+    chamadas: list[int] = []
+
+    def montar() -> ferramentas.Contexto:
+        chamadas.append(1)
+        return ctx
+
+    mcp = servidor.criar_servidor(montar)
+    assert chamadas == []
+    assert len(asyncio.run(mcp.list_tools())) == 3
+    assert chamadas == []
+
+    async def duas_buscas() -> None:
+        await mcp.call_tool('buscar_trechos', {'consulta': 'vento'})
+        await mcp.call_tool('buscar_trechos', {'consulta': 'gente'})
+
+    asyncio.run(duas_buscas())
+    assert chamadas == [1]
+
+
 def _estruturado(resultado) -> dict:
     return getattr(resultado, 'structured_content', None) or json.loads(resultado.content[0].text)
 

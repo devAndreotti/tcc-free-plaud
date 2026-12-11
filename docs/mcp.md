@@ -66,7 +66,7 @@ claude mcp add --scope user ma-docs \
   -- <repo>/pipeline/.venv/bin/escolio mcp serve
 ```
 
-- **Modelo de embedding:** use o mesmo da indexação. O modelo carrega na primeira busca (uns 20 s em CPU); as seguintes levam de 0,2 a 0,6 s.
+- **Modelo de embedding:** use o mesmo da indexação. O servidor responde à conexão na hora e só carrega o modelo na primeira busca (uns 20 s em CPU com a máquina ocupada); as seguintes levam de 0,2 a 0,6 s.
 - **Chame o executável do venv, não `uv run`.** O `uv run` espera a trava do uv, e o timer de sincronização segura essa trava enquanto reindexa. Uma sessão aberta nessa hora passava dos 30 s que o Claude Code espera e ficava sem o MCP (11/12/2026). Pelo venv, o servidor responde ao `initialize` em uns 3 s.
 
 ## Sinônimos do repositório
