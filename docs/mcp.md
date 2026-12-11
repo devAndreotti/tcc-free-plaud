@@ -42,6 +42,10 @@ scripts/mcp-sincronizar-repo.sh https://github.com/devAndreotti/memory-apartment
 
 A seleção muda por variáveis `ESCOLIO_SEL_*` (ver o cabeçalho do script). Exemplo de timer systemd do usuário, a cada 30 min: `scripts/systemd/escolio-mcp-sync@.service` e `.timer`.
 
+## Corpus em dois idiomas
+
+O modelo multilíngue não aproxima bem uma pergunta em português de um trecho técnico em inglês, cheio de nomes de arquivo. No memory-apartment (11/12/2026), "como colocar lençol cobrindo um móvel" não trouxe `cloth-covers.md` nem entre os 20 primeiros; "sheet covering furniture" o trouxe em 1º. Com os sinônimos, ele sobe só para o 7º. O que resolve, de graça, é dizer ao agente em `ESCOLIO_MCP_INSTRUCOES` quais partes do corpus estão em inglês e pedir que repita a busca em inglês quando a primeira não servir: o agente traduz melhor que qualquer lista de sinônimos. Com isso, duas das três perguntas de teste entre idiomas passaram a vir em 1º lugar.
+
 ## Registrar no Claude Code
 
 ```bash
