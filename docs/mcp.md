@@ -50,7 +50,7 @@ No memory-apartment (11/12/2026) são 1.777 classes (1,1 MB), e 98% delas têm o
 
 ## Corpus em dois idiomas
 
-O modelo multilíngue não aproxima bem uma pergunta em português de um trecho técnico em inglês, cheio de nomes de arquivo. No memory-apartment (11/12/2026), "como colocar lençol cobrindo um móvel" não trouxe `cloth-covers.md` nem entre os 20 primeiros; "sheet covering furniture" o trouxe em 1º. Com os sinônimos, ele sobe só para o 7º. O que resolve, de graça, é dizer ao agente em `ESCOLIO_MCP_INSTRUCOES` quais partes do corpus estão em inglês e pedir que repita a busca em inglês quando a primeira não servir: o agente traduz melhor que qualquer lista de sinônimos. Com isso, duas das três perguntas de teste entre idiomas passaram a vir em 1º lugar.
+O modelo multilíngue não aproxima bem uma pergunta em português de um trecho técnico em inglês, cheio de nomes de arquivo. No memory-apartment (11/12/2026), "como colocar lençol cobrindo um móvel" não trouxe `cloth-covers.md` nem entre os 20 primeiros; "sheet covering furniture" o trouxe em 1º. Com os sinônimos, ele sobe só para o 7º. O que resolve, de graça, é dizer ao agente em `ESCOLIO_MCP_INSTRUCOES` quais partes do corpus estão em inglês e pedir que repita a busca em inglês quando a primeira não servir: o agente traduz melhor que qualquer lista de sinônimos. Com isso, duas das três perguntas de teste entre idiomas passaram a vir em 1º lugar. Trocar de modelo por um melhor entre idiomas (bge-m3, 568 M parâmetros) não cabe em CPU: em 1h30 ele indexou 57 notas. O mpnet indexa o corpus inteiro (2.033 notas) em minutos. Só vale com GPU, e a GTX 1060 (sm_61) não roda com o torch cu130; precisaria de um build cu126.
 
 ## Registrar no Claude Code
 
