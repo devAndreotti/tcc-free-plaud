@@ -46,7 +46,7 @@ A seleção muda por variáveis `ESCOLIO_SEL_*` (ver o cabeçalho do script). Ex
 
 "Já existe algo que faz X?" se pergunta com palavras, não com o nome da classe. `--catalogo-gd 'game/**/*.gd'` (no script, `ESCOLIO_SEL_CATALOGO_GD`) cria na vista uma nota por `class_name`, em `_codigo/<caminho do .gd>.md`, com o nome, o arquivo, o `extends`, o comentário `##` do topo, as funções públicas e os sinais. O código não entra: a nota diz qual `.gd` abrir. As notas só são regravadas quando mudam, então a reindexação incremental refaz apenas as classes alteradas.
 
-No memory-apartment (11/12/2026) são 1.777 classes (1,1 MB), e 98% delas têm o comentário. Das classes criadas nas duas semanas anteriores, 479 não apareciam em nenhuma skill do jogo. Sem o catálogo, a única forma de o agente achá-las era pelo nome.
+No memory-apartment (11/12/2026) são 1.777 classes (1,1 MB), e 98% delas têm o comentário. Das classes criadas nas duas semanas anteriores, 479 não apareciam em nenhuma skill do jogo. Sem o catálogo, a única forma de o agente achá-las era pelo nome. Nas perguntas de teste, restringir a busca com `pasta="_codigo"` levou a classe certa do 7º para o 1º lugar (piso e som do passo) e do 6º para o 3º (relógio de pulso). Sem a restrição, as specs que tratam do mesmo assunto ocupam o topo. Por isso as instruções do servidor no jogo mandam buscar código com `pasta="_codigo"`.
 
 ## Corpus em dois idiomas
 
