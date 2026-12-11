@@ -3,6 +3,7 @@ import sqlite3
 from escolio.app.config import Settings, get_settings
 from escolio.app.paths import ensure_runtime_dirs
 from escolio.corpus.models import CorpusStatusResult
+from escolio.providers.embed import stored_embedding_model_name
 from escolio.storage.sqlite import (
     count_chunks,
     count_fts_chunks,
@@ -52,7 +53,10 @@ def get_corpus_status(
         embedding_model_mismatch_chunk_ids = sorted(
             chunk_id
             for chunk_id, metadata in vector_records
-            if metadata.get('embedding_model') not in {None, resolved_settings.embedding_model}
+            # A indexação grava o nome sem o prefixo "sentence-transformer:"; comparar com a configuração crua acusava
+            # todos os vetores como de outro modelo e o corpus saudável aparecia como inconsistente.
+            if metadata.get('embedding_model')
+            not in {None, resolved_settings.embedding_model, stored_embedding_model_name(resolved_settings.embedding_model)}
         )
         stale_chunk_id_set = set(stale_chunk_ids)
         orphan_note_ids = sorted(
