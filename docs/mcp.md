@@ -8,9 +8,17 @@
 |---|---|
 | `buscar_trechos(consulta, top_k=6, pasta=None)` | Busca híbrida (BM25 + vetor, RRF; reranker se `ESCOLIO_RERANK_MODEL` estiver definido). Devolve `busca_id` e os trechos, **um por nota**, com caminho relativo ao repositório, offsets e score. `pasta` restringe a uma subpasta. Sem `pasta`, pode vir `outras_pastas` (ver "Pastas à parte"). |
 | `ler_nota(note_id, char_start=0, char_end=None, busca_id=None)` | Texto da nota, inteiro ou de um intervalo (até 20 mil caracteres por chamada), para ampliar o contexto de um trecho. |
+| `achar_codigo(consulta, tipo=None, limite=5)` | Só o catálogo `_codigo/`: classes GDScript e módulos Python pelo que fazem. `tipo` = `gd` ou `py`. Por item: `caminho` (relativo ao repositório, pronto para abrir), `nome`, `estende`, `funcoes`, `sinais` ou `classes`, `resumo` (até 120 caracteres) e `score`. Sem texto longo. |
+| `ja_existe(descricao)` | Chamar **antes de criar** script, asset, animação ou classe. Junta `achar_codigo` e a busca geral e devolve até 3 `candidatos` (`origem` = `codigo` ou `doc`) e um `veredito`: `provavel`, `talvez` ou `nenhum`. |
 | `avaliar_busca(busca_id, resultado, note_id_certo=None, trecho_certo=None, comentario=None)` | O agente diz se a busca serviu: `certo`, `parcial`, `errado` ou `nao_existe`. |
 
-`buscar_trechos` e `ler_nota` são anunciadas como somente leitura e idempotentes (`readOnlyHint`, `idempotentHint`), e `avaliar_busca` como escrita não destrutiva. Sem isso, clientes com política de aprovação "nunca" (o Codex, no primeiro uso real de 11/12/2026) recusavam as duas primeiras chamadas.
+Toda resposta de busca traz `indice`: `indexado_em` (data do `data/ultima-indexacao.json`, que o script de sincronização grava), `idade_horas` e, se passar de 1 h, `aviso` (o timer roda a cada 30 min, então mais que isso é sincronização parada). Sem o arquivo, os campos vêm nulos e o aviso diz que o frescor é desconhecido.
+
+`buscar_trechos`, `achar_codigo` e `ja_existe` aceitam `busca_anterior_util` (bool) e `busca_anterior_id`: a utilidade da busca anterior, dita junto da próxima, sem chamada extra. `ler_nota` com `busca_id` conta como voto implícito de que a busca serviu. Os dois ficam no registro (`feedback` e `implicito`), separados de `avaliar_busca`, e não entram no dataset exportado.
+
+`veredito` é **heurístico**, na escala do RRF (peso 1,5/(60+posição) no lexical e 1,0/(60+posição) no vetor): `provavel` com score >= 0,030 (o candidato está nas duas listas, com uma delas bem posicionada), `talvez` entre 0,015 e 0,030 (numa lista só, no topo), `nenhum` abaixo. Os limiares não foram calibrados com dataset; o `relatorio` do uso real serve para ajustá-los. Sem embedder (só lexical) a escala é outra e o veredito só distingue `talvez` de `nenhum`.
+
+`buscar_trechos`, `ler_nota`, `achar_codigo` e `ja_existe` são anunciadas como somente leitura e idempotentes (`readOnlyHint`, `idempotentHint`), e `avaliar_busca` como escrita não destrutiva. Sem isso, clientes com política de aprovação "nunca" (o Codex, no primeiro uso real de 11/12/2026) recusavam as duas primeiras chamadas.
 
 ## Uma nota por trecho e pastas à parte
 
@@ -40,6 +48,8 @@ Cada busca, leitura e avaliação vira uma linha em `<data_dir>/mcp/uso.jsonl` (
 
 - `escolio mcp resumo` mostra quantas buscas houve e quantas foram avaliadas, e a `taxa_certo`: as `certo` entre as buscas que tinham resposta. Nas avaliações que dizem a nota certa, mostra também se ela veio em 1º lugar (`acerto_top1`) ou entre as devolvidas (`acerto_devolvidos`).
 - `escolio mcp dataset -o data/datasets/uso_real/perguntas.json` exporta as buscas avaliadas no formato do benchmark. Saem perguntas reais com a nota certa e as negativas (`nao_existe`). Esse arquivo entra no `escolio benchmark compare` como qualquer outro dataset: perguntas de quem usa, não sintéticas.
+
+- `escolio mcp relatorio` resume o registro: buscas por ferramenta, acertos explícitos (`avaliar_busca`), feedback da busca seguinte, acertos implícitos (`ler_nota` com `busca_id`) e as consultas mais repetidas que ninguém leu nem confirmou depois, que são as candidatas a melhorar (sinônimo, nota faltando no índice).
 
 Uma avaliação `errado` sem `note_id_certo` não vira gabarito, porque não diz qual era a certa. A última avaliação de uma busca é a que vale.
 
@@ -93,6 +103,7 @@ claude mcp add --scope user ma-docs \
 ```
 
 - **Modelo de embedding:** use o mesmo da indexação. O servidor responde à conexão na hora e só carrega o modelo na primeira busca (uns 20 s em CPU com a máquina ocupada); as seguintes levam de 0,2 a 0,6 s.
+- **Cache do banco:** os ids dos trechos válidos são lidos uma vez e relidos só quando o arquivo SQLite muda (data de modificação ou tamanho), em vez de a cada busca.
 - **Chame o executável do venv, não `uv run`.** O `uv run` espera a trava do uv, e o timer de sincronização segura essa trava enquanto reindexa. Uma sessão aberta nessa hora passava dos 30 s que o Claude Code espera e ficava sem o MCP (11/12/2026). Pelo venv, o servidor responde ao `initialize` em uns 3 s.
 - **Use `python -m escolio.mcp`, não `escolio mcp serve`.** A CLI importa o Escólio inteiro (chromadb e os outros comandos) antes de responder. Com a máquina a carga 12 em 4 núcleos (Godot e Blender rodando), isso passou dos 30 s de novo (11/12/2026). A entrada `-m` carrega só o SDK do MCP; o resto espera a primeira busca, e um teste garante que continue assim.
 

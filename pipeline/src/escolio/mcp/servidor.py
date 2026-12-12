@@ -23,11 +23,12 @@ if TYPE_CHECKING:
 # levavam a partida além dos 30 s que o Claude Code espera pelo `initialize`. Um teste garante que continuem fora.
 
 INSTRUCOES = (
-    'Busca nos documentos indexados (specs, docs, notas). Fluxo: buscar_trechos -> ler o que importa (ler_nota para '
-    'mais contexto) -> responder citando o caminho. Se vier `outras_pastas` (código, skills), confira-as antes de criar '
-    'algo novo: são notas que as specs soterrariam. Se os trechos não respondem, diga que não achou: não complete com '
-    'suposição. Ao terminar, chame avaliar_busca com o busca_id: certo, parcial, errado (com a nota certa, se souber) '
-    'ou nao_existe. Isso vira o dataset que mede e melhora a busca.'
+    'Busca nos documentos indexados (specs, docs, notas) e no catálogo do código. Antes de criar script, asset ou '
+    'animação, chame ja_existe. Para código, achar_codigo; para docs, buscar_trechos -> ler_nota -> responder citando '
+    'o caminho. Cada resposta traz `indice` (quando o índice foi atualizado): se vier `aviso`, o repositório pode ter '
+    'mudado. Se nada responde, diga que não achou: não complete com suposição. Feedback sem chamada extra: na próxima '
+    'busca, passe busca_anterior_id + busca_anterior_util (a anterior serviu?); ler_nota com busca_id também conta. '
+    'avaliar_busca (certo, parcial, errado, nao_existe) é opcional e vira o dataset que mede a busca.'
 )
 
 
@@ -56,7 +57,7 @@ def contexto_padrao(settings: Settings | None = None) -> ferramentas.Contexto:
 
 
 def criar_servidor(ctx: ferramentas.Contexto | Callable[[], ferramentas.Contexto]):
-    """O servidor com as três ferramentas. Com uma função no lugar do contexto, ele só é montado na primeira chamada.
+    """O servidor com as ferramentas. Com uma função no lugar do contexto, ele só é montado na primeira chamada.
 
     Montar o contexto carrega o modelo de embedding (20 s em CPU com a máquina ocupada). Feito antes do `initialize`,
     estourava os 30 s que o Claude Code espera pela conexão; preguiçoso, a conexão é imediata e só a primeira busca
@@ -80,22 +81,72 @@ def criar_servidor(ctx: ferramentas.Contexto | Callable[[], ferramentas.Contexto
     servidor = MCPServer('escolio', instructions=f'{INSTRUCOES} {extra}'.strip())
 
     @servidor.tool(annotations=leitura_apenas)
-    def buscar_trechos(consulta: str, top_k: int = 6, pasta: str | None = None) -> dict:
-        """Busca trechos nos documentos indexados (BM25 + vetor, fusão RRF), do mais ao menos relevante.
+    def buscar_trechos(
+        consulta: str,
+        top_k: int = 6,
+        pasta: str | None = None,
+        busca_anterior_util: bool | None = None,
+        busca_anterior_id: str | None = None,
+    ) -> dict:
+        """Busca trechos nos docs e specs indexados (BM25 + vetor), um por nota, do mais ao menos relevante.
 
         Pergunte em português ou inglês, com as palavras que o documento usaria. `pasta` restringe a uma subpasta
-        (ex.: "specs/085-procedural-ou-unico"). Devolve `busca_id` e os trechos (uma nota por trecho) com caminho e
-        offsets; não gera resposta. Sem `pasta`, pode vir também `outras_pastas`: as melhores notas de pastas que o
-        servidor busca à parte (código, skills), que as demais notas soterrariam. Olhe-as antes de criar algo novo.
-        Guarde o busca_id para `avaliar_busca`.
+        (ex.: "specs/085-procedural-ou-unico"). Devolve `busca_id`, `indice` (frescor) e os trechos com caminho e
+        offsets, mais `outras_pastas` (código, skills) quando configuradas. Não gera resposta. Para código ou para
+        decidir se algo já existe, use achar_codigo / ja_existe. `busca_anterior_util` (+ `busca_anterior_id`): a busca
+        anterior serviu? Responda aqui, sem chamada extra.
         """
         from escolio.mcp import ferramentas
 
-        return ferramentas.buscar_trechos(contexto(), consulta, top_k=top_k, pasta=pasta)
+        return ferramentas.buscar_trechos(
+            contexto(), consulta, top_k=top_k, pasta=pasta,
+            busca_anterior_util=busca_anterior_util, busca_anterior_id=busca_anterior_id,
+        )
+
+    @servidor.tool(annotations=leitura_apenas)
+    def achar_codigo(
+        consulta: str,
+        tipo: str | None = None,
+        limite: int = 5,
+        busca_anterior_util: bool | None = None,
+        busca_anterior_id: str | None = None,
+    ) -> dict:
+        """Acha classes GDScript e módulos Python do jogo pelo que fazem (catálogo `_codigo/`), sem texto longo.
+
+        Descreva a função em palavras ("tocar som de passo conforme o piso"), não o nome da classe. `tipo`: "gd" ou
+        "py" (omita para os dois). Cada item traz `caminho` (relativo ao repositório, pronto para abrir), `nome`,
+        `estende`, `funcoes`, `sinais` ou `classes`, `resumo` curto e `score`. Abra o arquivo antes de reaproveitar.
+        """
+        from escolio.mcp import ferramentas
+
+        return ferramentas.achar_codigo(
+            contexto(), consulta, tipo=tipo, limite=limite,
+            busca_anterior_util=busca_anterior_util, busca_anterior_id=busca_anterior_id,
+        )
+
+    @servidor.tool(annotations=leitura_apenas)
+    def ja_existe(
+        descricao: str, busca_anterior_util: bool | None = None, busca_anterior_id: str | None = None
+    ) -> dict:
+        """CHAME ANTES de criar um script, asset, animação ou classe: diz se o repositório já tem algo parecido.
+
+        `descricao`: o que você ia criar, em uma frase. Devolve até 3 `candidatos` (código e docs, com `caminho`) e um
+        `veredito`: "provavel" (reaproveite ou estenda o candidato), "talvez" (abra e confira) ou "nenhum" (pode criar).
+        O veredito é heurístico: confira o candidato antes de decidir.
+        """
+        from escolio.mcp import ferramentas
+
+        return ferramentas.ja_existe(
+            contexto(), descricao,
+            busca_anterior_util=busca_anterior_util, busca_anterior_id=busca_anterior_id,
+        )
 
     @servidor.tool(annotations=leitura_apenas)
     def ler_nota(note_id: str, char_start: int = 0, char_end: int | None = None, busca_id: str | None = None) -> dict:
-        """Lê o texto de uma nota (inteira ou de char_start a char_end, até 20 mil caracteres) para ampliar o contexto."""
+        """Lê o texto de uma nota (inteira ou de char_start a char_end, até 20 mil caracteres) para ampliar o contexto.
+
+        Passe o `busca_id` da busca que a achou: ler conta como sinal de que a busca serviu.
+        """
         from escolio.mcp import ferramentas
 
         return ferramentas.ler_nota(contexto(), note_id, char_start=char_start, char_end=char_end, busca_id=busca_id)

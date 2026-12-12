@@ -5,13 +5,15 @@ Só recuperação: quem pergunta é outro agente (Claude, Codex...), que lê os 
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from escolio.app.config import Settings
 from escolio.corpus.ask import retrieve_corpus_hits
-from escolio.mcp import registro, sinonimos
+from escolio.mcp import catalogo, registro, sinonimos
 from escolio.providers.embed import Embedder
 from escolio.retrieval.rerank import Reranker
 from escolio.storage.sqlite import (
@@ -30,6 +32,25 @@ FATOR_POOL = 3
 NOTAS_POR_SECAO = 5
 POOL_SECAO = 50
 TRECHO_SECAO = 400
+ARQUIVO_INDEXACAO = 'ultima-indexacao.json'
+# O timer de sincronização roda a cada 30 min; mais de 1 h sem indexar é o timer parado ou falhando.
+IDADE_AVISO_HORAS = 1.0
+MAX_ITENS_LISTA = 12
+RESUMO_CODIGO = 120
+CANDIDATOS_JA_EXISTE = 3
+# Limiares do `veredito` de `ja_existe`: HEURÍSTICA, não calibrada com dataset (o uso real, via `escolio mcp relatorio`,
+# é quem deve ajustá-los). A escala vem do RRF de `retrieval/search.py`: cada lista soma peso/(60 + posição), com peso
+# 1,5 no lexical e 1,0 no vetor. Um só 1º lugar vale no máximo 1,5/61 = 0,0246 (lexical) ou 1/61 = 0,0164 (vetor); estar
+# nas duas listas no topo soma até 2,5/61 = 0,041.
+#  - PROVAVEL (>= 0,030): só se alcança aparecendo nas DUAS listas, com ao menos uma bem posicionada (ex.: 1º lexical
+#    + qualquer posição até ~125º no vetor; 1º no vetor + lexical até ~50º). Palavra e sentido concordam: quase
+#    sempre é o que se procura.
+#  - TALVEZ (>= 0,015): numa lista só, no topo (lexical até ~40º; vetor até ~6º). Algo parecido existe, mas confira
+#    antes de reaproveitar.
+#  - abaixo disso, o candidato é ruído do RRF: NENHUM.
+# Sem embedder (só lexical) o score é a contagem de termos, outra escala: o veredito vira só "talvez" ou "nenhum".
+LIMIAR_PROVAVEL = 0.030
+LIMIAR_TALVEZ = 0.015
 
 
 @dataclass
@@ -44,6 +65,44 @@ class Contexto:
     # Subpastas (relativas à raiz) buscadas também à parte, para o que as outras notas soterram: o catálogo de
     # classes, as skills. Cada uma devolve até NOTAS_POR_SECAO notas em `outras_pastas`, sem repetir as de `trechos`.
     secoes: tuple[str, ...] = ()
+
+
+# `list_chunk_ids` lê a tabela inteira (milhares de linhas) e antes rodava em toda busca. Guardado por arquivo do banco e
+# invalidado quando a data de modificação ou o tamanho mudam (a reindexação do timer grava o arquivo).
+_CHUNKS: dict[str, tuple[tuple[int, int], set[str]]] = {}
+
+
+def _chunk_ids(ctx: Contexto, connection) -> set[str]:
+    caminho = ctx.settings.sqlite_path
+    try:
+        stat = caminho.stat()
+    except OSError:
+        return list_chunk_ids(connection)
+    chave = (stat.st_mtime_ns, stat.st_size)
+    guardado = _CHUNKS.get(str(caminho))
+    if guardado is not None and guardado[0] == chave:
+        return guardado[1]
+    ids = list_chunk_ids(connection)
+    _CHUNKS[str(caminho)] = (chave, ids)
+    return ids
+
+
+def _agora() -> datetime:
+    return datetime.now(UTC)
+
+
+def indice(ctx: Contexto) -> dict:
+    """Frescor do índice: quando a sincronização terminou a última indexação e há quantas horas (`aviso` se > 1 h)."""
+    arquivo = ctx.settings.data_dir / ARQUIVO_INDEXACAO
+    try:
+        indexado = datetime.fromtimestamp(arquivo.stat().st_mtime, UTC)
+    except OSError:
+        return {'indexado_em': None, 'idade_horas': None, 'aviso': 'sem registro da última indexação: frescor do índice desconhecido'}
+    horas = round(max(0.0, (_agora() - indexado).total_seconds()) / 3600, 1)
+    resposta: dict = {'indexado_em': indexado.isoformat(timespec='seconds'), 'idade_horas': horas}
+    if horas > IDADE_AVISO_HORAS:
+        resposta['aviso'] = f'índice com {horas} h: o que mudou no repositório desde então pode não aparecer'
+    return resposta
 
 
 def _caminho(ctx: Contexto, fonte: Path) -> str:
@@ -62,7 +121,7 @@ def _recuperar(
     hits, _ = retrieve_corpus_hits(
         consulta,
         connection=connection,
-        valid_chunk_ids=list_chunk_ids(connection),
+        valid_chunk_ids=_chunk_ids(ctx, connection),
         top_k=trechos or limite * FATOR_POOL,
         strategy='hybrid' if ctx.embedder is not None else 'lexical',
         vector_store=ctx.vector_store,
@@ -100,9 +159,27 @@ def _trechos(ctx: Contexto, hits: list, notas: dict, limite_texto: int | None = 
     ]
 
 
-def buscar_trechos(ctx: Contexto, consulta: str, top_k: int = 6, pasta: str | None = None) -> dict:
+def _feedback(ctx: Contexto, busca_anterior_id: str | None, busca_anterior_util: bool | None) -> None:
+    """A utilidade da busca anterior, dita junto da próxima chamada (sem chamada extra). Id desconhecido é ignorado."""
+    if busca_anterior_util is None or not busca_anterior_id:
+        return
+    if busca_anterior_id in registro.buscas_por_id(registro.ler(ctx.registro)):
+        registro.registrar(
+            ctx.registro, {'tipo': 'feedback', 'busca_id': busca_anterior_id, 'util': bool(busca_anterior_util)}
+        )
+
+
+def buscar_trechos(
+    ctx: Contexto,
+    consulta: str,
+    top_k: int = 6,
+    pasta: str | None = None,
+    busca_anterior_util: bool | None = None,
+    busca_anterior_id: str | None = None,
+) -> dict:
     if not consulta.strip():
         raise ValueError('consulta vazia')
+    _feedback(ctx, busca_anterior_id, busca_anterior_util)
     top_k = max(1, min(top_k, MAX_TOP_K))
     busca_id = uuid.uuid4().hex[:12]
     connection = init_sqlite(ctx.settings.sqlite_path)
@@ -124,7 +201,7 @@ def buscar_trechos(ctx: Contexto, consulta: str, top_k: int = 6, pasta: str | No
     finally:
         connection.close()
     trechos = _trechos(ctx, hits, notas)
-    resposta: dict = {'busca_id': busca_id, 'trechos': trechos}
+    resposta: dict = {'busca_id': busca_id, 'indice': indice(ctx), 'trechos': trechos}
     por_pasta = {secao: _trechos(ctx, achados, notas, TRECHO_SECAO) for secao, achados in outras.items()}
     if por_pasta:
         resposta['outras_pastas'] = por_pasta
@@ -144,6 +221,141 @@ def buscar_trechos(ctx: Contexto, consulta: str, top_k: int = 6, pasta: str | No
     return resposta
 
 
+_FUNCOES = re.compile(r'Funções públicas: (.+?)\.\s*$', re.MULTILINE)
+_SINAIS = re.compile(r'Sinais: (.+?)\.\s*$', re.MULTILINE)
+_CLASSES = re.compile(r'Classes: (.+?)\.\s*$', re.MULTILINE)
+_ESTENDE = re.compile(r'estende `([^`]+)`')
+_NOMES = re.compile(r'`([^`]+?)(?:\(\))?`')
+_SUFIXO_TIPO = {'gd': '.gd.md', 'py': '.py.md'}
+
+
+def _lista(regex: re.Pattern, texto: str) -> list[str]:
+    achado = regex.search(texto)
+    return _NOMES.findall(achado.group(1))[:MAX_ITENS_LISTA] if achado else []
+
+
+def _resumo_codigo(texto: str) -> str:
+    """A primeira frase do comentário da nota do catálogo (o que vem entre o cabeçalho e as listas)."""
+    for paragrafo in texto.split('\n\n')[2:]:
+        if not paragrafo.startswith(('Funções públicas:', 'Sinais:', 'Classes:')):
+            primeira = paragrafo.strip().replace('\n', ' ')
+            return primeira if len(primeira) <= RESUMO_CODIGO else primeira[:RESUMO_CODIGO].rstrip() + '…'
+    return ''
+
+
+def _item_codigo(nota, hit) -> dict:
+    texto = nota.normalized_text
+    caminho = nota.source_path.as_posix()
+    # `<raiz>/_codigo/game/x.gd.md` -> `game/x.gd`: o caminho que o agente abre no repositório.
+    aberto = caminho.split(f'/{catalogo.PREFIXO}', 1)[-1].removeprefix(catalogo.PREFIXO).removesuffix('.md')
+    item: dict = {'caminho': aberto, 'nome': nota.title, 'score': round(hit.score, 4)}
+    if (estende := _ESTENDE.search(texto)) is not None:
+        item['estende'] = estende.group(1)
+    for chave, regex in (('funcoes', _FUNCOES), ('sinais', _SINAIS), ('classes', _CLASSES)):
+        if lista := _lista(regex, texto):
+            item[chave] = lista
+    if resumo := _resumo_codigo(texto):
+        item['resumo'] = resumo
+    return item
+
+
+def _codigo(ctx: Contexto, connection, consulta: str, tipo: str | None, limite: int) -> list[tuple[str, dict]]:
+    """Os melhores itens do catálogo `_codigo/` para a consulta: [(note_id, item)]."""
+    if ctx.raiz is None:
+        raise ValueError('achar_codigo precisa de ESCOLIO_MCP_RAIZ (a raiz do repositório indexado)')
+    if tipo is not None and tipo not in _SUFIXO_TIPO:
+        raise ValueError(f'tipo deve ser um de: {", ".join(_SUFIXO_TIPO)}')
+    escopo = note_ids_under_root(connection, str(ctx.raiz / catalogo.PREFIXO.rstrip('/')))
+    if tipo is not None:
+        sufixo = _SUFIXO_TIPO[tipo]
+        linhas = connection.execute('SELECT note_id, source_path FROM notes').fetchall()
+        escopo &= {str(r['note_id']) for r in linhas if str(r['source_path']).endswith(sufixo)}
+    hits = _recuperar(ctx, connection, consulta, limite, frozenset(escopo))
+    notas = get_notes_by_id(connection, [hit.chunk.note_id for hit in hits])
+    return [(hit.chunk.note_id, _item_codigo(notas[hit.chunk.note_id], hit)) for hit in hits if hit.chunk.note_id in notas]
+
+
+def _registrar_busca(ctx: Contexto, ferramenta: str, consulta: str, note_ids: list[str], caminhos: list[str]) -> str:
+    busca_id = uuid.uuid4().hex[:12]
+    registro.registrar(
+        ctx.registro,
+        {
+            'tipo': 'busca',
+            'busca_id': busca_id,
+            'ferramenta': ferramenta,
+            'consulta': consulta,
+            'note_ids': note_ids,
+            'caminhos': caminhos,
+        },
+    )
+    return busca_id
+
+
+def achar_codigo(
+    ctx: Contexto,
+    consulta: str,
+    tipo: str | None = None,
+    limite: int = 5,
+    busca_anterior_util: bool | None = None,
+    busca_anterior_id: str | None = None,
+) -> dict:
+    if not consulta.strip():
+        raise ValueError('consulta vazia')
+    _feedback(ctx, busca_anterior_id, busca_anterior_util)
+    limite = max(1, min(limite, MAX_TOP_K))
+    connection = init_sqlite(ctx.settings.sqlite_path)
+    try:
+        achados = _codigo(ctx, connection, consulta, tipo, limite)
+    finally:
+        connection.close()
+    busca_id = _registrar_busca(ctx, 'achar_codigo', consulta, [n for n, _ in achados], [i['caminho'] for _, i in achados])
+    return {'busca_id': busca_id, 'indice': indice(ctx), 'codigo': [item for _, item in achados]}
+
+
+def _veredito(score: float | None, hibrido: bool) -> str:
+    if score is None or score < (LIMIAR_TALVEZ if hibrido else 0.5):
+        return 'nenhum'
+    if not hibrido:
+        return 'talvez'
+    return 'provavel' if score >= LIMIAR_PROVAVEL else 'talvez'
+
+
+def ja_existe(
+    ctx: Contexto, descricao: str, busca_anterior_util: bool | None = None, busca_anterior_id: str | None = None
+) -> dict:
+    if not descricao.strip():
+        raise ValueError('descrição vazia')
+    _feedback(ctx, busca_anterior_id, busca_anterior_util)
+    connection = init_sqlite(ctx.settings.sqlite_path)
+    try:
+        codigo = _codigo(ctx, connection, descricao, None, CANDIDATOS_JA_EXISTE) if ctx.raiz is not None else []
+        gerais = _recuperar(ctx, connection, descricao, CANDIDATOS_JA_EXISTE, None)
+        notas = get_notes_by_id(connection, [hit.chunk.note_id for hit in gerais])
+    finally:
+        connection.close()
+    candidatos: dict[str, dict] = {}
+    for note_id, item in codigo:
+        candidatos[note_id] = {'origem': 'codigo', **item}
+    for hit in gerais:
+        nota = notas.get(hit.chunk.note_id)
+        if nota is None or hit.chunk.note_id in candidatos:
+            continue
+        candidatos[hit.chunk.note_id] = {
+            'origem': 'doc',
+            'caminho': _caminho(ctx, nota.source_path),
+            'nome': nota.title,
+            'score': round(hit.score, 4),
+        }
+    melhores = sorted(candidatos.items(), key=lambda par: par[1]['score'], reverse=True)[:CANDIDATOS_JA_EXISTE]
+    busca_id = _registrar_busca(ctx, 'ja_existe', descricao, [n for n, _ in melhores], [c['caminho'] for _, c in melhores])
+    return {
+        'busca_id': busca_id,
+        'indice': indice(ctx),
+        'veredito': _veredito(melhores[0][1]['score'] if melhores else None, ctx.embedder is not None),
+        'candidatos': [c for _, c in melhores],
+    }
+
+
 def ler_nota(ctx: Contexto, note_id: str, char_start: int = 0, char_end: int | None = None, busca_id: str | None = None) -> dict:
     connection = init_sqlite(ctx.settings.sqlite_path)
     try:
@@ -156,6 +368,9 @@ def ler_nota(ctx: Contexto, note_id: str, char_start: int = 0, char_end: int | N
     inicio = max(0, char_start)
     fim = min(len(texto), char_end if char_end is not None else len(texto), inicio + MAX_LEITURA)
     registro.registrar(ctx.registro, {'tipo': 'leitura', 'busca_id': busca_id, 'note_id': note_id})
+    if busca_id:
+        # Ler uma nota da busca é voto implícito de que ela serviu: o agente raramente chama `avaliar_busca`.
+        registro.registrar(ctx.registro, {'tipo': 'implicito', 'busca_id': busca_id, 'note_id': note_id})
     return {
         'note_id': note_id,
         'titulo': nota.title,
