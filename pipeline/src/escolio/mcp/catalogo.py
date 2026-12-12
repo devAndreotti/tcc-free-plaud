@@ -23,6 +23,74 @@ FUNCAO = re.compile(r'^(?:static\s+)?func\s+([A-Za-z]\w*)\s*\(', re.MULTILINE)
 SINAL = re.compile(r'^signal\s+(\w+)', re.MULTILINE)
 CABECALHO = ('class_name', 'extends', '@', '#')
 
+# Termos: o catálogo descreve código em inglês com notas em português, e a pergunta vem em português ("tremer uma
+# janela da interface"). A linha `Termos:` junta, sem modelo e sem rede, o que o código já diz: o tipo do `extends`,
+# o caminho e os identificadores (classe e funções públicas) traduzidos por um glossário pequeno.
+MAX_TERMOS = 16
+BASES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(padrao), termos)
+    for padrao, termos in (
+        (r'^(VoxelGI|LightmapGI|WorldEnvironment|ReflectionProbe)$', 'iluminação global, GI'),
+        (r'^(Light3D|OmniLight3D|SpotLight3D|DirectionalLight3D|Light2D|PointLight2D)$', 'luz, iluminação, light'),
+        (r'^(Control|CanvasItem|CanvasLayer|\w*Container|Label|RichTextLabel|Button|\w*Button|Panel\w*|TextureRect|LineEdit)$',
+         'interface, UI, tela, HUD'),
+        (r'^AudioStreamPlayer\w*$', 'som, áudio, sound, audio'),
+        (r'^(AnimationPlayer|AnimationTree|Tween)$', 'animação, animation'),
+        (r'^(\w*Body3D|\w*Body2D|Area3D|Node3D|MeshInstance3D|Marker3D|StaticBody3D)$', 'objeto 3D, cena, 3D'),
+        (r'^(Node2D|Sprite2D|AnimatedSprite2D)$', 'objeto 2D, 2D'),
+        (r'^Node$', 'nó, cena'),
+    )
+)
+USO = (
+    (re.compile(r'\bcreate_tween\s*\(|\bTween\b|\bAnimationPlayer\b'), 'animação, animation'),
+    (re.compile(r'\bAudioStreamPlayer'), 'som, áudio'),
+    (re.compile(r'\b(VoxelGI|LightmapGI|SDFGI|sdfgi_enabled)\b'), 'iluminação global, GI'),
+)
+CAMINHOS: tuple[tuple[str, str], ...] = (
+    ('game/ui/', 'interface, UI, tela'),
+    ('game/props/window/', 'janela do apartamento (física)'),
+    ('game/props/', 'objeto do apartamento'),
+    ('game/audio/', 'som, áudio'),
+    ('game/characters/', 'personagem'),
+    ('game/lighting/', 'luz, iluminação'),
+    ('scripts/models/', 'gerador de modelo 3D'),
+    ('scripts/textures/', 'gerador de textura'),
+    ('scripts/audio/', 'gerador de som'),
+)
+GLOSSARIO = {
+    'idle': 'parado', 'shake': 'tremer', 'fade': 'esmaecer', 'flicker': 'piscar', 'window': 'janela', 'door': 'porta',
+    'light': 'luz', 'sound': 'som', 'audio': 'áudio', 'open': 'abrir', 'close': 'fechar', 'walk': 'andar',
+    'footstep': 'passos', 'rug': 'tapete', 'clock': 'relógio', 'lamp': 'lâmpada', 'camera': 'câmera', 'menu': 'menu',
+    'button': 'botão', 'shape': 'forma', 'theme': 'tema', 'rain': 'chuva', 'music': 'música', 'sleep': 'dormir',
+    'hover': 'foco', 'click': 'clique', 'scroll': 'rolar', 'nudge': 'sacudir', 'shadow': 'sombra', 'glow': 'brilho',
+    'gi': 'iluminação global', 'voxel': 'iluminação global', 'bake': 'assar (bake)',
+}
+UI_JANELA = 'janela da interface'
+_PALAVRAS = re.compile(r'[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+')
+
+
+def _palavras(identificador: str) -> list[str]:
+    """`WindowOpening` e `window_opening` viram ['window', 'opening']."""
+    return [p.lower() for p in _PALAVRAS.findall(identificador)]
+
+
+def termos(caminho: str, base: str | None, texto: str, identificadores: list[str]) -> str:
+    """A linha `Termos:` da nota, em português e inglês, a partir do `extends`, do caminho e dos identificadores."""
+    achados: list[str] = []
+    if base:
+        achados += [t for padrao, t in BASES if padrao.match(base)][:1]
+    codigo = '\n'.join(linha for linha in texto.split('\n') if not linha.lstrip().startswith('#'))
+    achados += [t for padrao, t in USO if padrao.search(codigo)]
+    achados += [t for trecho, t in CAMINHOS if trecho in caminho]
+    na_interface = 'game/ui/' in caminho
+    for palavra in dict.fromkeys(p for i in identificadores for p in _palavras(i)):
+        if palavra == 'window' and na_interface:
+            achados.append(UI_JANELA)
+        elif palavra in GLOSSARIO:
+            achados.append(GLOSSARIO[palavra])
+    unicos = dict.fromkeys(t.strip() for grupo in achados for t in grupo.split(', ') if t.strip())
+    return 'Termos: ' + ', '.join(list(unicos)[:MAX_TERMOS]) + '.' if unicos else ''
+
 
 def _comentario_do_topo(texto: str) -> list[str]:
     """O primeiro bloco de `##` antes do corpo da classe (pula class_name, extends, anotações e linhas vazias)."""
@@ -43,10 +111,13 @@ def descrever(caminho: str, texto: str) -> str | None:
         return None
     base = EXTENDS.search(texto)
     linhas = [f'# {classe.group(1)}', '', f'Classe GDScript em `{caminho}`' + (f', estende `{base.group(1)}`.' if base else '.')]
+    funcoes = sorted(set(FUNCAO.findall(texto)))
+    linha_termos = termos(caminho, base.group(1) if base else None, texto, [classe.group(1), *funcoes])
+    if linha_termos:
+        linhas += ['', linha_termos]
     comentario = _comentario_do_topo(texto)
     if comentario:
         linhas += ['', '\n'.join(comentario).strip()]
-    funcoes = sorted(set(FUNCAO.findall(texto)))
     if funcoes:
         linhas += ['', 'Funções públicas: ' + ', '.join(f'`{nome}()`' for nome in funcoes) + '.']
     sinais = sorted(set(SINAL.findall(texto)))
@@ -68,10 +139,13 @@ def descrever_python(caminho: str, texto: str) -> str | None:
     if not docstring and not publicos:
         return None
     linhas = [f'# {Path(caminho).stem}', '', f'Módulo Python em `{caminho}`.']
-    if docstring:
-        linhas += ['', docstring.strip()]
     funcoes = [n.name for n in publicos if not isinstance(n, ast.ClassDef)]
     classes = [n.name for n in publicos if isinstance(n, ast.ClassDef)]
+    linha_termos = termos(caminho, None, '', [Path(caminho).stem, *funcoes, *classes])
+    if linha_termos:
+        linhas += ['', linha_termos]
+    if docstring:
+        linhas += ['', docstring.strip()]
     if funcoes:
         linhas += ['', 'Funções públicas: ' + ', '.join(f'`{nome}()`' for nome in funcoes) + '.']
     if classes:
