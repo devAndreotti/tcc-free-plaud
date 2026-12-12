@@ -38,8 +38,11 @@ IDADE_AVISO_HORAS = 1.0
 MAX_ITENS_LISTA = 12
 RESUMO_CODIGO = 120
 CANDIDATOS_JA_EXISTE = 3
-# Limiares do `veredito` de `ja_existe`: HEURÍSTICA, não calibrada com dataset (o uso real, via `escolio mcp relatorio`,
-# é quem deve ajustá-los). A escala vem do RRF de `retrieval/search.py`: cada lista soma peso/(60 + posição), com peso
+# Limiares do `veredito` de `ja_existe`: HEURÍSTICA. Medidos em 12/12/2026 com 61 consultas reais rotuladas
+# (`data/datasets/ja_existe_memory_apartment`): os 61 vereditos saíram `provavel` (o 1º candidato pontua 0,0307 a 0,0410),
+# 34 existe / 22 parcial / 5 nao_existe; a AUC do score do 1º para separar nao_existe é 0,50 e o recall@3 é 40/56. Nenhum
+# limiar novo separa essas classes (nao_existe vai de 0,0346 a 0,0410, dentro da faixa de existe), então os valores
+# ficam: mexer neles sem outro sinal só troca falso `provavel` por `existe` perdido. A escala vem do RRF de `retrieval/search.py`: cada lista soma peso/(60 + posição), com peso
 # 1,5 no lexical e 1,0 no vetor. Um só 1º lugar vale no máximo 1,5/61 = 0,0246 (lexical) ou 1/61 = 0,0164 (vetor); estar
 # nas duas listas no topo soma até 2,5/61 = 0,041.
 #  - PROVAVEL (>= 0,030): só se alcança aparecendo nas DUAS listas, com ao menos uma bem posicionada (ex.: 1º lexical
