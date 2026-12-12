@@ -237,7 +237,7 @@ def _lista(regex: re.Pattern, texto: str) -> list[str]:
 def _resumo_codigo(texto: str) -> str:
     """A primeira frase do comentário da nota do catálogo (o que vem entre o cabeçalho e as listas)."""
     for paragrafo in texto.split('\n\n')[2:]:
-        if not paragrafo.startswith(('Funções públicas:', 'Sinais:', 'Classes:')):
+        if not paragrafo.startswith(('Funções públicas:', 'Sinais:', 'Classes:', 'Termos:')):
             primeira = paragrafo.strip().replace('\n', ' ')
             return primeira if len(primeira) <= RESUMO_CODIGO else primeira[:RESUMO_CODIGO].rstrip() + '…'
     return ''

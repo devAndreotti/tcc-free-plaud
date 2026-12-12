@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 
 from escolio.cli import app
 from escolio.mcp import catalogo, selecao
+from escolio.mcp.catalogo import UI_JANELA
 
 HOJE = datetime.now(UTC).date()
 
@@ -180,7 +181,7 @@ def _ajudante():
 
 def test_descrever_modulo_python() -> None:
     nota = catalogo.descrever_python('scripts/models/build_mala.py', PY_GERADOR)
-    assert nota == ('# build_mala\n\nMódulo Python em `scripts/models/build_mala.py`.\n\nGera a mala do sótão no Blender.\n\n'
+    assert nota == ('# build_mala\n\nMódulo Python em `scripts/models/build_mala.py`.\n\nTermos: gerador de modelo 3D.\n\nGera a mala do sótão no Blender.\n\n'
                     'Funções públicas: `main()`, `depois()`.\n\nClasses: `Kit`.\n')
     assert catalogo.descrever_python('a.py', 'def _so_privado():\n    pass\n') is None
     assert catalogo.descrever_python('a.py', 'def quebrado(:\n') is None
@@ -195,3 +196,48 @@ def test_cli_catalogo_python(repo: Path, tmp_path: Path) -> None:
     assert saida.exit_code == 0, saida.output
     assert json.loads(saida.output)['codigo'] == 1
     assert (tmp_path / 'v/_codigo/scripts/models/build_mala.py.md').read_text(encoding='utf-8').startswith('# build_mala')
+
+
+def test_termos_da_base_do_extends() -> None:
+    assert catalogo.termos('a.gd', 'VoxelGI', '', []) == 'Termos: iluminação global, GI.'
+    assert catalogo.termos('a.gd', 'OmniLight3D', '', []).startswith('Termos: luz, iluminação')
+    assert catalogo.termos('a.gd', 'VBoxContainer', '', []) == 'Termos: interface, UI, tela, HUD.'
+    assert catalogo.termos('a.gd', 'MeshInstance3D', '', []).startswith('Termos: objeto 3D, cena')
+    assert catalogo.termos('a.gd', 'AudioStreamPlayer3D', '', []).startswith('Termos: som, áudio')
+    assert catalogo.termos('a.gd', 'Foo', '', []) == ''
+    assert catalogo.termos('a.gd', None, '', []) == ''
+    assert catalogo.termos('a.gd', 'Node', '', []) == 'Termos: nó, cena.'
+    assert catalogo.termos('a.gd', 'Sprite2D', '', []) == 'Termos: objeto 2D, 2D.'
+    assert catalogo.termos('a.gd', 'Resource', '', []) == ''
+    assert catalogo.termos('a.gd', 'Tween', '', []) == 'Termos: animação, animation.'
+
+
+def test_termos_do_uso_do_caminho_e_dos_identificadores() -> None:
+    assert catalogo.termos('a.gd', 'Node', 'var t := create_tween()', []) == 'Termos: nó, cena, animação, animation.'
+    assert catalogo.termos('game/ui/x.gd', None, 'AudioStreamPlayer.new()', []) == 'Termos: som, áudio, interface, UI, tela.'
+    fisica = catalogo.termos('game/props/window/window_opening.gd', 'Node3D', '', ['WindowOpening', 'open_shutter'])
+    assert 'janela do apartamento (física)' in fisica and 'janela' in fisica and 'abrir' in fisica
+    assert UI_JANELA not in fisica
+    ui = catalogo.termos('game/ui/theme/ui_shape.gd', 'Control', '', ['UiShape', 'shake_window', 'idle_fade'])
+    assert 'tremer' in ui and 'parado' in ui and 'esmaecer' in ui and UI_JANELA in ui and 'janela,' not in ui
+    assert 'janela do apartamento' not in ui
+
+
+def test_termos_limita_e_nao_repete() -> None:
+    nomes = ['idle', 'shake', 'fade', 'flicker', 'door', 'light', 'sound', 'open', 'close', 'walk', 'rug', 'clock', 'lamp', 'camera']
+    linha = catalogo.termos('a.gd', 'Control', '', nomes + nomes)
+    termos_ = linha.removeprefix('Termos: ').removesuffix('.').split(', ')
+    assert len(termos_) == catalogo.MAX_TERMOS and len(set(termos_)) == len(termos_)
+
+
+def test_nota_leva_a_linha_de_termos() -> None:
+    gd = catalogo.descrever('game/ui/shake_panel.gd', 'class_name ShakePanel\nextends Control\n## Treme.\nfunc shake() -> void:\n\tpass\n')
+    assert gd is not None and '\n\nTermos: interface, UI, tela, HUD, tremer.\n\nTreme.' in gd
+    py = catalogo.descrever_python('scripts/audio/make_rain.py', '"""Chuva."""\n')
+    assert py is not None and 'Termos: gerador de som, chuva.' in py
+
+
+def test_termos_de_iluminacao_global_pelo_uso_e_pelo_nome() -> None:
+    assert catalogo.termos('a.gd', 'Node3D', 'var g := VoxelGI.new()', []) == 'Termos: objeto 3D, cena, 3D, iluminação global, GI.'
+    assert catalogo.termos('a.gd', None, '', ['bake_voxel_gi']) == 'Termos: assar (bake), iluminação global.'
+    assert catalogo.termos('a.gd', None, '## Ignora VoxelGI.\n# tween\nvar x := 1', []) == ''
