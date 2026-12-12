@@ -32,8 +32,9 @@ Com as variáveis do servidor implantado no ambiente (`ESCOLIO_DATA_DIR`, `ESCOL
 ESCOLIO_MCP_REGISTRO=/tmp/ja-existe-uso.jsonl python data/datasets/ja_existe_memory_apartment/medir.py
 ```
 
-Sobe um único servidor MCP por stdio e imprime a matriz veredito x rótulo, a precisão de `provavel`, o recall@3 e a
-distribuição do score por rótulo. Teste: `pipeline/tests/test_ja_existe_dataset.py`.
+Sobe um único servidor MCP por stdio e imprime a matriz veredito x rótulo, a precisão de `provavel`, o recall@1/3/5, a
+latência por chamada, a distribuição do score por rótulo e, com `ESCOLIO_MCP_REAVALIAR` ligado, a tabela de limiares da
+`relevancia` do 1º candidato. A comparação antes/depois da reavaliação está em `docs/mcp.md`. Teste: `pipeline/tests/test_ja_existe_dataset.py`.
 
 ## Resultado da primeira medição (índice de 12/12/2026 15:31 UTC)
 

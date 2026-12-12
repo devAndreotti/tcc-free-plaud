@@ -81,3 +81,18 @@ def test_medidores_em_casos_pequenos() -> None:
     assert medir.recall_em_k(amostras, [['x', 'a.gd'], ['x', 'y', 'z', 'b.gd'], ['q']], k=3) == (1, 2)
     assert medir.recall_em_k(amostras, [['x', 'a.gd'], ['b.gd'], ['q']], k=1) == (1, 2)
     assert medir.precisao(amostras, ['provavel', 'talvez', 'provavel']) == (1, 1, 2)
+
+
+def test_latencia_e_tabela_de_limiar() -> None:
+    medir = _medir()
+    assert medir.resumo_latencia([1.0, 2.0, 6.0]) == (3.0, 2.0, 6.0)
+    amostras = [
+        {'rotulo': 'existe', 'caminhos_esperados': ['a.gd']},
+        {'rotulo': 'parcial', 'caminhos_esperados': ['b.gd']},
+        {'rotulo': 'nao_existe', 'caminhos_esperados': []},
+        {'rotulo': 'nao_existe', 'caminhos_esperados': []},
+    ]
+    candidatos = [['a.gd'], ['x'], ['q'], []]
+    linhas = medir.tabela_limiar(amostras, candidatos, [0.5, 0.2, 0.04, 0.0], [0.1, 0.3])
+    assert linhas[0] == {'limiar': 0.1, 'acima': 2, 'primeiro_certo': 1, 'nao_existe_acima': 0, 'abaixo': 2, 'nao_existe_abaixo': 2}
+    assert linhas[1]['acima'] == 1 and linhas[1]['abaixo'] == 3

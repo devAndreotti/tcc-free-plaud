@@ -6,7 +6,7 @@ parte para não sujar o de produção):
     ESCOLIO_MCP_REGISTRO=/tmp/ja-existe-uso.jsonl python data/datasets/ja_existe_memory_apartment/medir.py
 
 Sobe UM processo `python -m escolio.mcp` por stdio e reaproveita para todas as consultas. Imprime a matriz
-veredito x rótulo, a precisão de "provavel", o recall@3 (algum `caminhos_esperados` entre os 3 candidatos) e a
+veredito x rótulo, a precisão de "provavel", o recall@1/3/5 (algum `caminhos_esperados` entre os k primeiros candidatos), a latência por chamada e a
 distribuição do score por rótulo. Os rótulos valem para o repositório do jogo no commit indicado no README.
 """
 
@@ -16,6 +16,7 @@ import json
 import statistics
 import subprocess
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -48,6 +49,29 @@ def scores_por_rotulo(amostras: list[dict], scores: list[float]) -> dict[str, tu
         if valores:
             saida[rotulo] = (valores[0], statistics.median(valores), valores[-1])
     return saida
+
+
+def resumo_latencia(segundos: list[float]) -> tuple[float, float, float]:
+    """(média, mediana, máximo) em segundos."""
+    return statistics.fmean(segundos), statistics.median(segundos), max(segundos)
+
+
+def tabela_limiar(amostras: list[dict], candidatos: list[list[str]], valores: list[float], limiares: list[float]) -> list[dict]:
+    """Por limiar sobre `valores` (relevância do 1º candidato): quantos ficam acima, quantos têm o 1º certo e quantos `nao_existe`."""
+    linhas = []
+    for limiar in limiares:
+        acima = [i for i, v in enumerate(valores) if v >= limiar]
+        linhas.append(
+            {
+                'limiar': limiar,
+                'acima': len(acima),
+                'primeiro_certo': sum(1 for i in acima if candidatos[i][:1] and candidatos[i][0] in amostras[i]['caminhos_esperados']),
+                'nao_existe_acima': sum(1 for i in acima if amostras[i]['rotulo'] == 'nao_existe'),
+                'abaixo': len(valores) - len(acima),
+                'nao_existe_abaixo': sum(1 for i, v in enumerate(valores) if v < limiar and amostras[i]['rotulo'] == 'nao_existe'),
+            }
+        )
+    return linhas
 
 
 class Servidor:
@@ -93,8 +117,12 @@ class Servidor:
 def main() -> None:
     amostras = json.loads(CASOS.read_text(encoding='utf-8'))['samples']
     servidor = Servidor()
+    respostas, tempos = [], []
     try:
-        respostas = [servidor.ja_existe(a['question']) for a in amostras]
+        for a in amostras:
+            inicio = time.perf_counter()
+            respostas.append(servidor.ja_existe(a['question']))
+            tempos.append(time.perf_counter() - inicio)
     finally:
         servidor.fechar()
     vereditos = [r['veredito'] for r in respostas]
@@ -106,10 +134,18 @@ def main() -> None:
         print(f'{rotulo:<14}' + ''.join(f'{tabela.get((rotulo, v), 0):>10}' for v in VEREDITOS))
     exatos, uteis, total = precisao(amostras, vereditos)
     print(f'precisao de provavel: existe {exatos}/{total}; existe ou parcial {uteis}/{total}')
-    acertos, com_resposta = recall_em_k(amostras, candidatos)
-    print(f'recall@3: {acertos}/{com_resposta}')
+    for k in (1, 3, 5):
+        acertos, com_resposta = recall_em_k(amostras, candidatos, k)
+        print(f'recall@{k}: {acertos}/{com_resposta}')
+    media, mediana, maximo = resumo_latencia(tempos)
+    print(f'latencia por chamada: media {media:.2f} s, mediana {mediana:.2f} s, max {maximo:.2f} s (1a chamada carrega os modelos)')
     for rotulo, (menor, mediana, maior) in scores_por_rotulo(amostras, scores).items():
         print(f'score do 1o candidato, {rotulo}: min {menor:.4f} mediana {mediana:.4f} max {maior:.4f}')
+    if all('relevancia' in r['candidatos'][0] for r in respostas if r['candidatos']):
+        relevancias = [r['candidatos'][0]['relevancia'] for r in respostas]
+        print('relevancia do 1o candidato (limiar: acima / 1o certo / nao_existe acima | abaixo / nao_existe abaixo)')
+        for linha in tabela_limiar(amostras, candidatos, relevancias, [0.001, 0.003, 0.01, 0.03, 0.1, 0.2]):
+            print(f"  >= {linha['limiar']:<6} {linha['acima']:>3} / {linha['primeiro_certo']:>3} / {linha['nao_existe_acima']} | {linha['abaixo']:>3} / {linha['nao_existe_abaixo']}")
 
 
 if __name__ == '__main__':
