@@ -232,7 +232,7 @@ def test_termos_limita_e_nao_repete() -> None:
 
 def test_nota_leva_a_linha_de_termos() -> None:
     gd = catalogo.descrever('game/ui/shake_panel.gd', 'class_name ShakePanel\nextends Control\n## Treme.\nfunc shake() -> void:\n\tpass\n')
-    assert gd is not None and '\n\nTermos: interface, UI, tela, HUD, tremer.\n\nTreme.' in gd
+    assert gd is not None and '\n\nTermos: interface, UI, tela, HUD, tremer/tremendo/treme.\n\nTreme.' in gd
     py = catalogo.descrever_python('scripts/audio/make_rain.py', '"""Chuva."""\n')
     assert py is not None and 'Termos: gerador de som, chuva.' in py
 
@@ -241,3 +241,13 @@ def test_termos_de_iluminacao_global_pelo_uso_e_pelo_nome() -> None:
     assert catalogo.termos('a.gd', 'Node3D', 'var g := VoxelGI.new()', []) == 'Termos: objeto 3D, cena, 3D, iluminação global, GI.'
     assert catalogo.termos('a.gd', None, '', ['bake_voxel_gi']) == 'Termos: assar (bake), iluminação global.'
     assert catalogo.termos('a.gd', None, '## Ignora VoxelGI.\n# tween\nvar x := 1', []) == ''
+
+
+def test_termos_flexiona_os_verbos() -> None:
+    assert catalogo.flexoes('piscar') == 'piscar/piscando/pisca'
+    assert catalogo.flexoes('tremer') == 'tremer/tremendo/treme'
+    assert catalogo.flexoes('abrir') == 'abrir/abrindo/abre'
+    for igual in ('luz', 'assar (bake)', 'lâmpada', 'objeto 3D', 'GI', 'mar', 'janela'):
+        assert catalogo.flexoes(igual) == igual
+    linha = catalogo.termos('game/props/light_flicker/light_flicker.gd', 'Node', '', ['LightFlicker'])
+    assert 'piscar/piscando/pisca' in linha and 'luz,' in linha

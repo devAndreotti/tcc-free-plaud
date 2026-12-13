@@ -89,7 +89,20 @@ def termos(caminho: str, base: str | None, texto: str, identificadores: list[str
         elif palavra in GLOSSARIO:
             achados.append(GLOSSARIO[palavra])
     unicos = dict.fromkeys(t.strip() for grupo in achados for t in grupo.split(', ') if t.strip())
-    return 'Termos: ' + ', '.join(list(unicos)[:MAX_TERMOS]) + '.' if unicos else ''
+    return 'Termos: ' + ', '.join(flexoes(t) for t in list(unicos)[:MAX_TERMOS]) + '.' if unicos else ''
+
+
+FLEXAO = {'ar': ('ando', 'a'), 'er': ('endo', 'e'), 'ir': ('indo', 'e')}
+
+
+def flexoes(termo: str) -> str:
+    """Verbo do glossário ganha o gerúndio e a 3ª pessoa: `piscar/piscando/pisca`. A pergunta vem flexionada ("luz
+    piscando como lâmpada com defeito") e o FTS só casa a palavra inteira; sem isso a classe certa ficava fora dos 5."""
+    final = termo[-2:]
+    if ' ' in termo or not termo.isalpha() or len(termo) < 5 or final not in FLEXAO:
+        return termo
+    gerundio, terceira = FLEXAO[final]
+    return f'{termo}/{termo[:-2]}{gerundio}/{termo[:-2]}{terceira}'
 
 
 def _comentario_do_topo(texto: str) -> list[str]:

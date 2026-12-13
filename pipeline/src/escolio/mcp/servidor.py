@@ -142,8 +142,9 @@ def criar_servidor(ctx: ferramentas.Contexto | Callable[[], ferramentas.Contexto
 
         `descricao`: o que você ia criar, em uma frase. Devolve até 5 `candidatos` (código e docs, com `caminho`; com a
         reavaliação ligada, também `relevancia` de 0 a 1) e um `veredito`: "provavel" (reaproveite ou estenda o candidato),
-        "talvez" (abra e confira) ou "nenhum" (nada parecido; pode criar). O veredito é heurístico e erra: o 1º candidato
-        é o certo em cerca da metade dos casos, então abra os candidatos antes de decidir.
+        "talvez" (abra e confira) ou "nenhum" (nada parecido apareceu, o que não prova que não existe: repita com o
+        substantivo concreto). O veredito é heurístico e erra: o 1º candidato é o certo em cerca da metade dos casos,
+        então abra os candidatos antes de decidir.
         """
         from escolio.mcp import ferramentas
 
