@@ -1,0 +1,1677 @@
+{
+  "dataset_name": "ja_existe_memory_apartment",
+  "samples": [
+    {
+      "sample_id": "ja-001",
+      "question": "tremer uma janela da interface quando chega uma mensagem",
+      "category": "direta",
+      "expected_ref": "game/props/retro_pc/apps/msn_chat_app.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/props/retro_pc/apps/msn_chat_app.gd",
+        "game/ui/theme/ui_shape.gd"
+      ],
+      "evidencia": "MsnChatApp.send_nudge/nudged e UiShape.shake (3c03c569, 11/12 20:32) ja existiam",
+      "consulta_em": "2026-12-12T00:14:13+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "game/props/retro_pc/apps/msn_chat_app.gd",
+          "game/props/retro_pc/pc_os.gd",
+          "game/ui/hub/hub_toast.gd"
+        ],
+        "scores": [
+          0.041,
+          0.0381,
+          0.036
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-002",
+      "question": "Testes de regressão para avanço da ponte por noites, anomalia das duas janelas e retorno do save, rampa e sinalização na faixa, variações de teto da frota por instância.",
+      "category": "inferida",
+      "expected_ref": "game/review/story/bridge_world_test.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/review/story/bridge_world_test.gd",
+        "game/review/window/site_life_test.gd",
+        "game/exterior/north/bridge_works.gd",
+        "game/exterior/vehicles/vehicle_loft.gd"
+      ],
+      "evidencia": "ha testes vizinhos da ponte e do canteiro; o teste novo e extensao deles",
+      "consulta_em": "2026-12-12T00:32:58+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0359,
+        "candidatos": [
+          "game/exterior/vehicles/vehicle_loft.gd",
+          "game/ui/hub/watch/watch_face.gd",
+          "game/exterior/north/harbour_details.gd"
+        ],
+        "scores": [
+          0.0359,
+          0.0348,
+          0.0342
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-003",
+      "question": "Teste de regressão das rampas e interseção da pintura da travessia com a tampa de ferro e estacionamento da NorthStreet",
+      "category": "inferida",
+      "expected_ref": "game/exterior/north/north_street.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/north/north_street.gd",
+        "game/exterior/north/north_street_life.gd"
+      ],
+      "evidencia": "north_street.gd tem CROSSWALK_X (faixa de pedestres); a interseccao e o que falta",
+      "consulta_em": "2026-12-12T00:33:06+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0324,
+        "candidatos": [
+          "game/exterior/north/north_street_life.gd",
+          "game/props/study/chest_lid.gd",
+          "scripts/audio/build_bedroom_sounds.py"
+        ],
+        "scores": [
+          0.0324,
+          0.0246,
+          0.0242
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-004",
+      "question": "Balsa-guindaste com ferros, içamento e navegação por estágio da ponte, canteiro com fôrmas móveis e amarras no porto",
+      "category": "inferida",
+      "expected_ref": "game/exterior/north/site_details.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/north/site_details.gd",
+        "game/exterior/north/exterior_crane.gd",
+        "game/exterior/north/bridge_works.gd"
+      ],
+      "evidencia": "balsa de servico no pe dos pilares (site_details) e estagio \"balsa\" (bridge_works); balsa-guindaste com icamento nao existe",
+      "consulta_em": "2026-12-12T00:33:06+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0407,
+        "candidatos": [
+          "game/exterior/north/north_bridge.gd",
+          "game/exterior/north/site_details.gd",
+          "game/exterior/north/harbour_details.gd"
+        ],
+        "scores": [
+          0.0407,
+          0.0406,
+          0.0384
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-005",
+      "question": "Teste das variantes do teto da frota da avenida, da escada e do bagageiro nas malhas de perto e de longe",
+      "category": "inferida",
+      "expected_ref": "game/exterior/vehicles/vehicle_loft.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/vehicles/vehicle_loft.gd",
+        "game/exterior/vehicles/vehicle_models.gd",
+        "game/exterior/north/traffic.gd"
+      ],
+      "evidencia": "frota/teto em vehicle_loft e vehicle_models; teste da variante e novo",
+      "consulta_em": "2026-12-12T00:33:08+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0385,
+        "candidatos": [
+          "game/exterior/north/traffic.gd",
+          "game/exterior/west/west_people.gd",
+          "game/exterior/east/east_blocks.gd"
+        ],
+        "scores": [
+          0.0385,
+          0.0374,
+          0.037
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-006",
+      "question": "Teste mínimo de regressão para instanciar BridgeBlaze com ext_wind vetorial e WestMoto com dados da semente no MultiMesh.",
+      "category": "inferida",
+      "expected_ref": "game/core/story/bridge_blaze.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/core/story/bridge_blaze.gd",
+        "game/exterior/west/west_moto.gd"
+      ],
+      "evidencia": "BridgeBlaze e WestMoto existem; o teste minimo e novo",
+      "consulta_em": "2026-12-12T00:50:25+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0385,
+        "candidatos": [
+          "game/exterior/west/west_foliage.gd",
+          "game/props/breeze/breeze_sway.gd",
+          "specs/097-o-que-falta-animar/frentes/exterior.md"
+        ],
+        "scores": [
+          0.0385,
+          0.0374,
+          0.0342
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-007",
+      "question": "Sinaleiro de capacete da balsa com gestos sincronizados com o içamento, usando o PersonMesh e a turma de StreetPeople",
+      "category": "inferida",
+      "expected_ref": "game/exterior/people/person_mesh.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/people/person_mesh.gd",
+        "game/exterior/north/street_people.gd",
+        "game/exterior/north/exterior_crane.gd"
+      ],
+      "evidencia": "PersonMesh tem Part.CAPACETE (operario) e StreetPeople o operario; sinaleiro/gestos nao existe",
+      "consulta_em": "2026-12-12T01:41:27+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "game/exterior/people/person_mesh.gd",
+          "specs/r2611-f27/renovacao.md",
+          "specs/081-vista-do-quarto/spec.md"
+        ],
+        "scores": [
+          0.041,
+          0.0399,
+          0.0367
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-008",
+      "question": "esmaecer um elemento da interface até sumir",
+      "category": "direta",
+      "expected_ref": "game/ui/theme/ui_shape.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/ui/theme/ui_shape.gd"
+      ],
+      "evidencia": "UiShape.fade criado em 805fa377 (11/12 10:46), antes da consulta",
+      "consulta_em": "2026-12-12T04:31:51+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0402,
+        "candidatos": [
+          "game/ui/hub/archive/archive_parts.gd",
+          "game/ui/theme/ui_shape.gd",
+          "game/ui/pause/pause_pen.gd"
+        ],
+        "scores": [
+          0.0402,
+          0.0389,
+          0.0379
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-009",
+      "question": "Melhorar a arquitetura das casas de campo e a vegetação dos povoados do Véu da cozinha.",
+      "category": "inferida",
+      "expected_ref": "game/props/kitchen/window_break/veil_farm.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/props/kitchen/window_break/veil_farm.gd",
+        "game/props/kitchen/window_break/veil_farm_dress.gd",
+        "game/props/kitchen/window_break/veil_groves.gd",
+        "game/props/kitchen/window_break/veil_hedges.gd"
+      ],
+      "evidencia": "casas, moinho e vegetacao do Veu ja tem geradores veil_farm*/groves/hedges",
+      "consulta_em": "2026-12-12T04:44:03+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0385,
+        "candidatos": [
+          "game/props/kitchen/window_break/kitchen_window_state.gd",
+          "game/props/kitchen/window_break/veil_view.gd",
+          "game/props/kitchen/window_break/kitchen_curtain_swap.gd"
+        ],
+        "scores": [
+          0.0385,
+          0.0384,
+          0.0377
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-010",
+      "question": "Detalhes arquitetônicos das torres, capela e construções do castelo medieval do Véu da janela da cozinha",
+      "category": "direta",
+      "expected_ref": "game/props/kitchen/window_break/veil_castle.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/props/kitchen/window_break/veil_castle.gd",
+        "game/props/kitchen/window_break/veil_castle_parts.gd",
+        "game/props/kitchen/window_break/veil_castle_crown.gd",
+        "game/props/kitchen/window_break/veil_castle_dress.gd"
+      ],
+      "evidencia": "castelo, torres, capela (lucarnas, pinaculos) em veil_castle*",
+      "consulta_em": "2026-12-12T04:44:03+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0398,
+        "candidatos": [
+          "game/props/kitchen/window_break/kitchen_window_state.gd",
+          "game/props/kitchen/window_break/veil_vigil.gd",
+          "game/props/kitchen/window_break/veil_castle_parts.gd"
+        ],
+        "scores": [
+          0.0398,
+          0.0392,
+          0.0391
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-011",
+      "question": "Melhorar as construções, andaimes, viaduto e passarelas de serviço do cais e canteiro da Nova Ponte.",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/site_details.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/site_details.gd",
+        "game/exterior/north/bridge_works.gd",
+        "game/exterior/north/harbour_details.gd",
+        "game/exterior/north/north_site.gd"
+      ],
+      "evidencia": "andaimes, viaduto, passarelas e cais ja em site_details/harbour_details",
+      "consulta_em": "2026-12-12T04:44:03+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "game/exterior/north/site_details.gd",
+          "game/exterior/north/harbour_details.gd",
+          "game/exterior/north/river_boats.gd"
+        ],
+        "scores": [
+          0.041,
+          0.0398,
+          0.0396
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-012",
+      "question": "Progressão das etapas visíveis da ponte no calendário de noites da história, marcos da obra e bairro da ARGUS.",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/bridge_works.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/bridge_works.gd",
+        "game/core/night/night_acts.gd",
+        "game/exterior/north/north_bridge.gd"
+      ],
+      "evidencia": "bridge_works tem estagios por noite; NightActs o calendario",
+      "consulta_em": "2026-12-12T05:26:40+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0394,
+        "candidatos": [
+          "game/core/night/night_acts.gd",
+          "game/dream/theatre/theatre_veil_waymarks.gd",
+          "docs/historia/canone.md"
+        ],
+        "scores": [
+          0.0394,
+          0.0373,
+          0.0347
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-013",
+      "question": "Torres e prédios na avenida leste em volta da ARGUS, projeto procedural dos blocos de arquitetura que a janela do corredor mostra",
+      "category": "direta",
+      "expected_ref": "game/exterior/east/east_blocks.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/east/east_blocks.gd",
+        "game/exterior/east/east_far.gd",
+        "game/exterior/east/argus_tower.gd"
+      ],
+      "evidencia": "blocos procedurais da avenida leste ja existem",
+      "consulta_em": "2026-12-12T05:26:52+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0402,
+        "candidatos": [
+          "game/exterior/east/east_blocks.gd",
+          "game/exterior/north/north_far_city.gd",
+          "game/exterior/east/east_far.gd"
+        ],
+        "scores": [
+          0.0402,
+          0.0401,
+          0.0397
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-014",
+      "question": "Detalhamento adicional das fachadas art déco da sede da ARGUS e iluminação setorial dos pináculos e grelhas.",
+      "category": "direta",
+      "expected_ref": "game/exterior/east/argus_tower.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/east/argus_tower.gd",
+        "scripts/models/build_argus_tower.py",
+        "game/exterior/east/argus_sign.gd"
+      ],
+      "evidencia": "torre da ARGUS (spec 031d) ja existe",
+      "consulta_em": "2026-12-12T05:27:03+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "scripts/models/build_argus_tower.py",
+          "game/exterior/east/argus_tower.gd",
+          "docs/prompts/exterior-janelas-chatgpt.md"
+        ],
+        "scores": [
+          0.041,
+          0.0403,
+          0.0403
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-015",
+      "question": "Equipamento de terraplenagem e rolo compactador de dois cilindros sobre asfalto na ponte, rolos de dutos e peças em transporte ou armazenadas no canteiro.",
+      "category": "inferida",
+      "expected_ref": "game/exterior/vehicles/work_vehicles.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/vehicles/work_vehicles.gd",
+        "game/exterior/vehicles/work_vehicle_models.gd"
+      ],
+      "evidencia": "WorkVehicles.Kind = RETRO, BETONEIRA, BOMBA: nao ha rolo compactador, so o arcabouco",
+      "consulta_em": "2026-12-12T05:35:47+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0398,
+        "candidatos": [
+          "scripts/models/build_listening_room.py",
+          "game/exterior/exterior_mesh_builder.gd",
+          "game/exterior/west/avenue_slice.gd"
+        ],
+        "scores": [
+          0.0398,
+          0.0396,
+          0.0363
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-016",
+      "question": "Operários de construção, passantes na galeria, grua móvel com carro e cabo içando uma carga em turnos na margem leste perto da ARGUS",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/north_site.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/north_site.gd",
+        "game/exterior/north/exterior_crane.gd",
+        "game/exterior/north/street_people.gd"
+      ],
+      "evidencia": "grua com carro/cabo (ExteriorCrane, crane.heading), operarios (StreetPeople) ja existem",
+      "consulta_em": "2026-12-12T06:00:10+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0389,
+        "candidatos": [
+          "game/exterior/north/north_site.gd",
+          "game/props/phone/phone_charger.gd",
+          "specs/095-animacoes-realistas/frentes/maos.md"
+        ],
+        "scores": [
+          0.0389,
+          0.0246,
+          0.0246
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-017",
+      "question": "Operários da obra da ponte em movimento no tabuleiro, com equipamentos de proteção, sinais de bandeira, transporte de vigas e ferramentas, animação do trabalho, StreetPeople",
+      "category": "inferida",
+      "expected_ref": "game/exterior/north/street_people.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/north/street_people.gd",
+        "game/exterior/north/bridge_works.gd",
+        "game/exterior/people/person_mesh.gd"
+      ],
+      "evidencia": "operarios existem nos pontos fixos da obra, nao em movimento no tabuleiro",
+      "consulta_em": "2026-12-12T06:00:26+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0398,
+        "candidatos": [
+          "game/exterior/north/street_people.gd",
+          "docs/tv_content/bridge/BRIDGE-NEWS.md",
+          "specs/r2611-f27/renovacao.md"
+        ],
+        "scores": [
+          0.0398,
+          0.0398,
+          0.0359
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-018",
+      "question": "Moinho de vento com pás em madeira e pano, girando com o vento, construção medieval na paisagem do campo do Véu Róseo vista pela janela quebrada da cozinha.",
+      "category": "direta",
+      "expected_ref": "game/props/kitchen/window_break/veil_farm.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/props/kitchen/window_break/veil_farm.gd",
+        "game/props/kitchen/window_break/veil_farm_life.gd"
+      ],
+      "evidencia": "veil_farm.gd: moinho com quatro pas girando (forma SAIL, mill_hub)",
+      "consulta_em": "2026-12-12T06:00:45+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0402,
+        "candidatos": [
+          "game/props/kitchen/window_break/veil_petals.gd",
+          "game/props/kitchen/window_break/veil_window_audio.gd",
+          "specs/r2611-f27/notes.md"
+        ],
+        "scores": [
+          0.0402,
+          0.0401,
+          0.0387
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-019",
+      "question": "Movimento de betoneira, bomba de concreto e rolo na obra da ponte, veículos em turnos e máquinas do canteiro",
+      "category": "direta",
+      "expected_ref": "game/exterior/vehicles/work_vehicles.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/vehicles/work_vehicles.gd",
+        "game/exterior/vehicles/work_vehicle_models.gd",
+        "game/exterior/north/site_details.gd"
+      ],
+      "evidencia": "betoneira e bomba de concreto em WorkVehicles/SiteDetails; rolo nao",
+      "consulta_em": "2026-12-12T06:00:49+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "game/exterior/north/site_details.gd",
+          "game/exterior/vehicles/work_vehicle_models.gd",
+          "game/exterior/north/north_site.gd"
+        ],
+        "scores": [
+          0.041,
+          0.0403,
+          0.0397
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-020",
+      "question": "Vista da encosta do quarto com vida, animais, trânsito, movimento de roupa no varal ou vento e moradores",
+      "category": "direta",
+      "expected_ref": "game/exterior/west/west_life.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/west/west_life.gd",
+        "game/exterior/west/west_people.gd",
+        "game/props/breeze/breeze_hangings.gd",
+        "game/props/breeze/breeze_rig.gd"
+      ],
+      "evidencia": "WestLife (pipas, pelada), varal no vento em breeze_*",
+      "consulta_em": "2026-12-12T06:00:50+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0359,
+        "candidatos": [
+          "game/props/breeze/breeze_rig.gd",
+          "game/props/kitchen/window_break/veil_farm_yard.gd",
+          "game/props/breeze/breeze_sway.gd"
+        ],
+        "scores": [
+          0.0359,
+          0.0351,
+          0.0346
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-021",
+      "question": "Captura de vídeos e fotos das janelas para comparar as animações exteriores",
+      "category": "inferida",
+      "expected_ref": "game/review/window/bedroom_exterior_review.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/review/window/bedroom_exterior_review.gd",
+        "game/review/window/east_window_review.gd",
+        "game/review/window/argus_tower_review.gd"
+      ],
+      "evidencia": "roteiros de captura \"mesmas cameras antes e depois\" por spec; nao ha ferramenta unica de galeria",
+      "consulta_em": "2026-12-12T06:00:51+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0378,
+        "candidatos": [
+          "specs/091-iluminacao-dinamica/tecnicas-precalculadas.md",
+          "specs/077-daniel-corpo-e-roupas/notes.md",
+          "game/exterior/facade_layout.gd"
+        ],
+        "scores": [
+          0.0378,
+          0.0357,
+          0.0356
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-022",
+      "question": "Roda de água / waterwheel movida pelo rio medieval do campo do Véu Róseo, rodas de raios, canal, eixo de madeira em cavaletes, espuma, shader de correnteza.",
+      "category": "negativa",
+      "expected_ref": null,
+      "rotulo": "nao_existe",
+      "caminhos_esperados": [],
+      "evidencia": "nenhum waterwheel/roda dagua em game/scripts/specs",
+      "consulta_em": "2026-12-12T06:01:50+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0346,
+        "candidatos": [
+          "specs/085-procedural-ou-unico/spec.md",
+          "specs/r2611-f27/notes.md",
+          "game/props/kitchen/window_break/veil_meadow.gd"
+        ],
+        "scores": [
+          0.0346,
+          0.0346,
+          0.0345
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-023",
+      "question": "Talha de madeira, sarilho e roldana para içar fardos em um cesto preso na fachada do castelo, na muralha entre as torres, com corda que enrola e desenrola durante o dia.",
+      "category": "inferida",
+      "expected_ref": "game/props/kitchen/window_break/veil_farm_dress.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/props/kitchen/window_break/veil_farm_dress.gd",
+        "game/props/kitchen/window_break/veil_farm_parts.gd",
+        "game/props/kitchen/window_break/veil_castle_parts.gd",
+        "game/props/kitchen/window_break/veil_castle.gd"
+      ],
+      "evidencia": "roldana com corda no celeiro e poco com sarilho existem (farm); na fachada do castelo nao",
+      "consulta_em": "2026-12-12T06:06:28+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0395,
+        "candidatos": [
+          "game/props/kitchen/window_break/veil_castle_parts.gd",
+          "game/props/kitchen/window_break/veil_castle.gd",
+          "game/props/kitchen/window_break/veil_castle_outworks.gd"
+        ],
+        "scores": [
+          0.0395,
+          0.0392,
+          0.0385
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-024",
+      "question": "Reaproveitar animação do sino da atalaia para o sino menor da capela do campo do Véu na mesma batida.",
+      "category": "direta",
+      "expected_ref": "game/props/kitchen/window_break/veil_castle_crown.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/props/kitchen/window_break/veil_castle_crown.gd",
+        "game/props/kitchen/window_break/veil_stone.gdshader",
+        "game/review/kitchen/kitchen_veil_reactions_test.gd"
+      ],
+      "evidencia": "sino da atalaia (alarm_bell, bell_age no veil_stone) ja balanca; capela e a reutilizacao",
+      "consulta_em": "2026-12-12T06:09:10+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0407,
+        "candidatos": [
+          "game/core/dev/dev_kitchen_window_commands.gd",
+          "specs/r2611-f27/implementacao-etapa1.md",
+          "specs/r2611-f27/spec.md"
+        ],
+        "scores": [
+          0.0407,
+          0.0399,
+          0.037
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-025",
+      "question": "Jogadores no campinho do morro WestLife, usar malha simplificada de PersonMesh e jogada com passe físico",
+      "category": "direta",
+      "expected_ref": "game/exterior/west/west_life.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/west/west_life.gd",
+        "game/exterior/west/west_people.gd",
+        "game/exterior/people/person_mesh.gd"
+      ],
+      "evidencia": "WestLife ja tem a pelada no campinho",
+      "consulta_em": "2026-12-12T06:10:13+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "game/exterior/west/west_people.gd",
+          "game/exterior/west/west_life.gd",
+          "game/exterior/west/west_hill_landmarks.gd"
+        ],
+        "scores": [
+          0.041,
+          0.0396,
+          0.0394
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-026",
+      "question": "Pipas de papel de seda e rabiolas balançando vistas na janela da encosta",
+      "category": "direta",
+      "expected_ref": "game/exterior/west/west_life.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/west/west_life.gd"
+      ],
+      "evidencia": "WestLife.KITES: pipas empinadas ao fim da tarde (spec 021 volta 6)",
+      "consulta_em": "2026-12-12T06:10:17+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0336,
+        "candidatos": [
+          "specs/081-vista-do-quarto/spec.md",
+          "game/core/paper/crumple_action.gd",
+          "game/core/paper/crumple_sheet.gd"
+        ],
+        "scores": [
+          0.0336,
+          0.0246,
+          0.0242
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-027",
+      "question": "torres do conjunto de escritórios na orla perto da ARGUS vistas do corredor, fachada vidraçada com coroamento e luzes",
+      "category": "direta",
+      "expected_ref": "game/exterior/east/argus_tower.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/east/argus_tower.gd",
+        "scripts/models/build_argus_tower.py",
+        "game/exterior/east/east_far.gd",
+        "game/exterior/east/east_blocks.gd"
+      ],
+      "evidencia": "torres da orla leste ja existem",
+      "consulta_em": "2026-12-12T12:40:11+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "scripts/models/build_argus_tower.py",
+          "game/exterior/signs/east_signs.gd",
+          "game/exterior/east/argus_tower.gd"
+        ],
+        "scores": [
+          0.041,
+          0.0397,
+          0.0389
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-028",
+      "question": "Detalhes de primeiro plano da janela oeste do quarto: muros, passeio, comércio, trânsito da avenida lateral, quintal e fachadas",
+      "category": "direta",
+      "expected_ref": "game/exterior/west/west_yard.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/west/west_yard.gd",
+        "game/exterior/west/avenue_slice.gd",
+        "game/exterior/west/west_backs_dress.gd",
+        "game/exterior/west/west_yard_details.gd"
+      ],
+      "evidencia": "primeiro plano da janela oeste = west_yard*, avenue_slice, west_backs",
+      "consulta_em": "2026-12-12T12:40:12+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0406,
+        "candidatos": [
+          "game/exterior/east/east_blocks.gd",
+          "docs/prompts/exterior-janelas-chatgpt.md",
+          "game/props/window/facade_soundscape.gd"
+        ],
+        "scores": [
+          0.0406,
+          0.0406,
+          0.0397
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-029",
+      "question": "Capturar imagens antes e depois das janelas e comparar em galeria",
+      "category": "inferida",
+      "expected_ref": "game/review/window/bedroom_exterior_review.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/review/window/bedroom_exterior_review.gd",
+        "game/review/window/east_window_review.gd",
+        "game/review/window/argus_tower_review.gd"
+      ],
+      "evidencia": "mesmo que 20",
+      "consulta_em": "2026-12-12T12:40:14+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "specs/088-interfaces-do-canvas/spec.md",
+          "game/props/phone/phone_photo_memory.gd",
+          "specs/091-iluminacao-dinamica/plan.md"
+        ],
+        "scores": [
+          0.041,
+          0.0407,
+          0.0389
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-030",
+      "question": "Pórtico de acesso, sinalização e andaime de proteção lateral na rampa de construção da ponte estaiada vista da cozinha",
+      "category": "inferida",
+      "expected_ref": "game/exterior/north/site_details.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/north/site_details.gd",
+        "game/exterior/north/north_site.gd",
+        "game/exterior/north/bridge_works.gd",
+        "game/exterior/north/north_bridge.gd"
+      ],
+      "evidencia": "rampa, tapume e andaimes existem; portico de acesso/sinalizacao nao",
+      "consulta_em": "2026-12-12T12:40:16+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0405,
+        "candidatos": [
+          "docs/prompts/exterior-janelas-chatgpt.md",
+          "game/exterior/north/north_bridge.gd",
+          "specs/r2611-f27/spec.md"
+        ],
+        "scores": [
+          0.0405,
+          0.0395,
+          0.0358
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-031",
+      "question": "Acabamento de telhados de ardósia, vitrais com rosácea, coberturas de tecido e fachada nas construções do castelo e da aldeia da janela da cozinha",
+      "category": "inferida",
+      "expected_ref": "game/props/kitchen/window_break/veil_castle.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/props/kitchen/window_break/veil_castle.gd",
+        "game/props/kitchen/window_break/veil_castle_dress.gd",
+        "game/props/kitchen/window_break/veil_farm_dress.gd"
+      ],
+      "evidencia": "ardosia (alfa 0,5) e flamulas existem; vitrais/rosacea nao encontrados",
+      "consulta_em": "2026-12-12T12:40:48+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0387,
+        "candidatos": [
+          "game/props/kitchen/window_break/veil_vigil.gd",
+          "game/props/kitchen/window_break/kitchen_window_state.gd",
+          "specs/081-vista-do-quarto/spec.md"
+        ],
+        "scores": [
+          0.0387,
+          0.0356,
+          0.035
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-032",
+      "question": "Lucarnas radiais nas torres de canto, janelas de vitral, bandeirolas no vento atravessando viela entre duas casas medievais",
+      "category": "inferida",
+      "expected_ref": "game/props/kitchen/window_break/veil_castle_parts.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/props/kitchen/window_break/veil_castle_parts.gd",
+        "game/props/kitchen/window_break/veil_castle_crown.gd",
+        "game/props/kitchen/window_break/veil_castle_outworks.gd"
+      ],
+      "evidencia": "lucarnas (dormer) e flamulas (pennant) existem; radiais/bandeirolas na viela nao",
+      "consulta_em": "2026-12-12T12:42:40+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0364,
+        "candidatos": [
+          "game/props/patina/web_sway.gd",
+          "specs/r2611-f27/renovacao.md",
+          "game/props/kitchen/window_break/veil_castle_crown.gd"
+        ],
+        "scores": [
+          0.0364,
+          0.0362,
+          0.0357
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-033",
+      "question": "claraboia no telhado de telhas cerâmicas do pavilhão de embarque na margem do rio",
+      "category": "inferida",
+      "expected_ref": "game/exterior/east/quay_pavilion.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/east/quay_pavilion.gd"
+      ],
+      "evidencia": "QuayPavilion e o pavilhao de embarque com telha ceramica; sem claraboia",
+      "consulta_em": "2026-12-12T12:48:34+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.04,
+        "candidatos": [
+          "game/rooms/attic_dressing.gd",
+          "game/exterior/north/north_site.gd",
+          "game/exterior/signs/north_signs.gd"
+        ],
+        "scores": [
+          0.04,
+          0.0379,
+          0.0377
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-034",
+      "question": "Acabamento de varandas e terraços do quarto com jardineira de flores pendentes, toldo de lona, estrutura da laje e louça de fachada, ar condicionado.",
+      "category": "direta",
+      "expected_ref": "game/exterior/east/east_blocks.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/east/east_blocks.gd"
+      ],
+      "evidencia": "east_blocks: vasos, floreira, ar-condicionado, platibanda com primavera",
+      "consulta_em": "2026-12-12T12:49:17+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "game/exterior/east/east_blocks.gd",
+          "specs/080-vistas-norte-e-leste/spec.md",
+          "game/exterior/west/west_backs_dress.gd"
+        ],
+        "scores": [
+          0.041,
+          0.0402,
+          0.0401
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-035",
+      "question": "Pombos em MultiMesh com pouso nos fios da rua e batida de asas em shader, com teste.",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/street_pigeons.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/street_pigeons.gd",
+        "game/exterior/north/birds.gd"
+      ],
+      "evidencia": "StreetPigeons (b90d1729, 11/12 02:12): MultiMesh, pousa nos fios, bird.gdshader",
+      "consulta_em": "2026-12-12T13:02:49+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0402,
+        "candidatos": [
+          "game/exterior/north/street_pigeons.gd",
+          "game/props/building/lamp_insects.gd",
+          "game/props/building/lamp_insect_mesh.gd"
+        ],
+        "scores": [
+          0.0402,
+          0.0401,
+          0.0396
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-036",
+      "question": "Cachorro vira-lata caramelo da janela da sala, animação de cabeça e rabo reage aos pombos no calçamento.",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/street_dog.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/street_dog.gd"
+      ],
+      "evidencia": "StreetDog: vira-lata caramelo, cabeca/rabo reagem a quem passa",
+      "consulta_em": "2026-12-12T13:03:05+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "game/exterior/north/street_dog.gd",
+          "game/props/animals/veil_sheep_sway.gd",
+          "game/props/building/pituca_glimpse.gd"
+        ],
+        "scores": [
+          0.041,
+          0.0401,
+          0.0392
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-037",
+      "question": "Teste de reação do cachorro na calçada aos pombos.",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/street_dog.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/street_dog.gd",
+        "game/exterior/north/street_pigeons.gd"
+      ],
+      "evidencia": "StreetDog/StreetPigeons ja existem",
+      "consulta_em": "2026-12-12T13:03:06+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0369,
+        "candidatos": [
+          "game/exterior/north/street_pigeons.gd",
+          "game/exterior/north/street_dog.gd",
+          "scripts/textures/build_sheep_textures.py"
+        ],
+        "scores": [
+          0.0369,
+          0.0367,
+          0.0366
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-038",
+      "question": "Pombos ciscam, pousam nos cabos e voam nas janelas oeste e leste. Animação do cachorro e teste visual de tráfego.",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/street_pigeons.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/street_pigeons.gd",
+        "game/exterior/north/street_dog.gd",
+        "specs/097-o-que-falta-animar/frentes/exterior.md"
+      ],
+      "evidencia": "idem",
+      "consulta_em": "2026-12-12T13:03:08+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0375,
+        "candidatos": [
+          "specs/097-o-que-falta-animar/frentes/exterior.md",
+          "game/exterior/west/west_moto.gd",
+          "specs/r2611-f27/renovacao.md"
+        ],
+        "scores": [
+          0.0375,
+          0.0246,
+          0.0246
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-039",
+      "question": "Melhorar silhueta e voo de aves, urubus e gaivotas ao longe nas janelas da sala, cozinha, quarto e castelo",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/birds.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/birds.gd",
+        "game/props/kitchen/window_break/veil_heron.gd"
+      ],
+      "evidencia": "NorthBirds (bando de aves) e VeilHeron existem; urubu/gaivota especificos nao",
+      "consulta_em": "2026-12-12T13:03:16+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0403,
+        "candidatos": [
+          "game/props/kitchen/window_break/veil_view.gd",
+          "specs/081-vista-do-quarto/spec.md",
+          "game/props/kitchen/kitchen_sash.gd"
+        ],
+        "scores": [
+          0.0403,
+          0.0402,
+          0.0382
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-040",
+      "question": "Ovelhas animadas piscando os olhos no campo medieval e demais vistas do apartamento, animação de pálpebras",
+      "category": "inferida",
+      "expected_ref": "game/props/animals/veil_sheep.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/props/animals/veil_sheep.gd",
+        "game/props/kitchen/window_break/veil_farm_yard.gd",
+        "game/dream/theatre/theatre_veil_sheep_gaze.gd"
+      ],
+      "evidencia": "ha ovelhas (VeilSheep, veil_farm_yard) mas sem piscar",
+      "consulta_em": "2026-12-12T13:08:28+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0357,
+        "candidatos": [
+          "game/props/kitchen/window_break/veil_pumpkin_gaze.gd",
+          "game/props/kitchen/window_break/kitchen_window_state.gd",
+          "scripts/models/medieval_arms_heraldry.py"
+        ],
+        "scores": [
+          0.0357,
+          0.0349,
+          0.0347
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-041",
+      "question": "Material do pelo do caramelo animado por pivôs e pálpebras piscando no cachorro da calçada.",
+      "category": "inferida",
+      "expected_ref": "game/exterior/north/street_dog.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/north/street_dog.gd",
+        "specs/097-o-que-falta-animar/frentes/exterior.md"
+      ],
+      "evidencia": "StreetDog existe em partes moveis; sem pelo animado nem palpebra",
+      "consulta_em": "2026-12-12T13:08:45+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0405,
+        "candidatos": [
+          "scripts/textures/build_sheep_textures.py",
+          "scripts/models/sheep_mesh.py",
+          "specs/r2611-f27/renovacao.md"
+        ],
+        "scores": [
+          0.0405,
+          0.0326,
+          0.0246
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-042",
+      "question": "Malha agrupada com ossos para modelar e animar caramelo da rua, rig de reações e piscadas.",
+      "category": "inferida",
+      "expected_ref": "game/exterior/north/street_dog.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/north/street_dog.gd",
+        "specs/097-o-que-falta-animar/frentes/exterior.md"
+      ],
+      "evidencia": "StreetDog: \"levantar e andar fica para outra vez (precisa de patas em pe)\"",
+      "consulta_em": "2026-12-12T13:11:02+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0373,
+        "candidatos": [
+          "scripts/models/characters/armadura_bota.py",
+          "docs/ai-3d-pipeline.md",
+          "specs/097-o-que-falta-animar/frentes/exterior.md"
+        ],
+        "scores": [
+          0.0373,
+          0.0373,
+          0.0337
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-043",
+      "question": "Vegetação com flores e folhas pendentes para floreiras nas sacadas e vasos vistos pela janela do quarto. Portas de acesso à escada externa e teste da fachada.",
+      "category": "direta",
+      "expected_ref": "game/exterior/east/east_blocks.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/east/east_blocks.gd"
+      ],
+      "evidencia": "east_blocks: floreira e primavera derramando flores pela platibanda",
+      "consulta_em": "2026-12-12T13:43:24+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0347,
+        "candidatos": [
+          "game/exterior/east/east_blocks.gd",
+          "scripts/building/building_hallway/gates.py",
+          "scripts/models/build_house_plants.py"
+        ],
+        "scores": [
+          0.0347,
+          0.0332,
+          0.0327
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-044",
+      "question": "Ovelhas pastando que respondem ao sino no campo do Véu, tecidos coloridos e vida do moinho",
+      "category": "direta",
+      "expected_ref": "game/props/kitchen/window_break/veil_meadow.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/props/kitchen/window_break/veil_meadow.gd",
+        "game/props/kitchen/window_break/veil_farm_yard.gd",
+        "game/props/kitchen/window_break/veil_farm_life.gd"
+      ],
+      "evidencia": "veil_meadow rodada 11: o campo responde ao sino (VeilStir/VeilVigil)",
+      "consulta_em": "2026-12-12T13:43:29+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "scripts/audio/build_r2611_window_sounds.py",
+          "specs/r2611-f27/implementacao-etapa1.md",
+          "game/props/kitchen/window_break/veil_farm_yard.gd"
+        ],
+        "scores": [
+          0.041,
+          0.0406,
+          0.0398
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-045",
+      "question": "Aprimorar fachadas, sinalização e obra da orla da ARGUS vistas da janela do corredor.",
+      "category": "direta",
+      "expected_ref": "game/exterior/signs/east_signs.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/signs/east_signs.gd",
+        "game/exterior/east/argus_tower.gd",
+        "game/exterior/east/east_blocks.gd"
+      ],
+      "evidencia": "fachadas e sinalizacao da orla leste ja existem",
+      "consulta_em": "2026-12-12T13:43:53+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0381,
+        "candidatos": [
+          "game/exterior/signs/east_signs.gd",
+          "specs/080-vistas-norte-e-leste/spec.md",
+          "game/exterior/east/east_blocks.gd"
+        ],
+        "scores": [
+          0.0381,
+          0.0346,
+          0.0337
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-046",
+      "question": "Progresso de obras, guindaste, içamento de peça na ponte cabos estaiada vista da janela.",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/bridge_works.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/bridge_works.gd",
+        "game/exterior/north/exterior_crane.gd",
+        "game/exterior/north/north_bridge.gd"
+      ],
+      "evidencia": "obras e guindaste da ponte por estagio ja existem",
+      "consulta_em": "2026-12-12T13:43:53+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "docs/prompts/exterior-janelas-chatgpt.md",
+          "game/exterior/north/north_bridge.gd",
+          "specs/082-sala-referencia/spec.md"
+        ],
+        "scores": [
+          0.041,
+          0.0407,
+          0.0375
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-047",
+      "question": "Reações do cachorro caramelo e pombos ao voo e ao tráfego nas janelas por StreetDog e StreetPigeons",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/street_dog.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/street_dog.gd",
+        "game/exterior/north/street_pigeons.gd"
+      ],
+      "evidencia": "nomeia as duas classes",
+      "consulta_em": "2026-12-12T13:43:53+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "specs/097-o-que-falta-animar/frentes/exterior.md",
+          "game/exterior/north/street_pigeons.gd",
+          "game/props/building/pituca_glimpse.gd"
+        ],
+        "scores": [
+          0.041,
+          0.0399,
+          0.0398
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-048",
+      "question": "Bomba concreto içamento móvel, braço hidráulico e mangote de concretagem sobre rampa do viaduto, cabeçote vibratório.",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/site_details.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/site_details.gd",
+        "game/exterior/vehicles/work_vehicles.gd",
+        "game/exterior/vehicles/work_vehicle_models.gd"
+      ],
+      "evidencia": "bomba de concreto (WorkVehicles.Kind.BOMBA) em SiteDetails",
+      "consulta_em": "2026-12-12T13:44:27+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0407,
+        "candidatos": [
+          "game/exterior/north/north_bridge.gd",
+          "game/exterior/vehicles/work_vehicle_models.gd",
+          "game/exterior/north/site_details.gd"
+        ],
+        "scores": [
+          0.0407,
+          0.0402,
+          0.0393
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-049",
+      "question": "elevador de cremalheira monta-carga externo de obra levando materiais da balsa ao viaduto na ponte",
+      "category": "negativa",
+      "expected_ref": null,
+      "rotulo": "nao_existe",
+      "caminhos_esperados": [],
+      "evidencia": "sem cremalheira/monta-carga em game/",
+      "consulta_em": "2026-12-12T13:44:56+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0407,
+        "candidatos": [
+          "game/exterior/north/north_bridge.gd",
+          "game/exterior/north/site_details.gd",
+          "game/exterior/signs/north_signs.gd"
+        ],
+        "scores": [
+          0.0407,
+          0.0395,
+          0.0393
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-050",
+      "question": "Elevador panorâmico de passageiros externo em torre da orla, movimento por andares no horário do escritório.",
+      "category": "negativa",
+      "expected_ref": null,
+      "rotulo": "nao_existe",
+      "caminhos_esperados": [],
+      "evidencia": "sem elevador externo/panoramico em exterior",
+      "consulta_em": "2026-12-12T13:45:04+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0401,
+        "candidatos": [
+          "game/exterior/north/north_site.gd",
+          "game/props/building/fire_tower_light.gd",
+          "game/props/building/stair_dressing.gd"
+        ],
+        "scores": [
+          0.0401,
+          0.0399,
+          0.0385
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-051",
+      "question": "Sinal de âncora no pavilhão portuário, sinal do porto, iluminação externa e frisos de telhado",
+      "category": "inferida",
+      "expected_ref": "game/exterior/north/harbour_details.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/north/harbour_details.gd",
+        "game/exterior/signs/north_signs.gd",
+        "game/exterior/north/harbour_office_facade.gd"
+      ],
+      "evidencia": "HarbourDetails e north_signs existem; sinal de ancora nao encontrado",
+      "consulta_em": "2026-12-12T13:45:04+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0315,
+        "candidatos": [
+          "docs/historia/proposta_enciclopedia_aberta.md",
+          "game/exterior/north/north_far_city.gd",
+          "game/exterior/north/harbour_details.gd"
+        ],
+        "scores": [
+          0.0315,
+          0.0311,
+          0.0307
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-052",
+      "question": "Ovelhas do campo da janela da cozinha respondem ao sino e à chuva no Véu. Movimento no moinho, cata-vento e flâmulas no castelo.",
+      "category": "direta",
+      "expected_ref": "game/props/kitchen/window_break/veil_meadow.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/props/kitchen/window_break/veil_meadow.gd",
+        "game/props/kitchen/window_break/veil_farm_life.gd",
+        "game/props/kitchen/window_break/veil_castle_dress.gd"
+      ],
+      "evidencia": "campo responde ao sino; flamulas e moinho existem",
+      "consulta_em": "2026-12-12T14:17:51+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0407,
+        "candidatos": [
+          "scripts/audio/build_r2611_window_sounds.py",
+          "game/props/kitchen/window_break/veil_meadow.gd",
+          "specs/r2611-f27/renovacao.md"
+        ],
+        "scores": [
+          0.0407,
+          0.0396,
+          0.0393
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-053",
+      "question": "Animação de cachorro de rua farejando ou reagindo a um pombo que arruma as penas na calçada da janela norte",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/street_dog.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/street_dog.gd",
+        "game/exterior/north/street_pigeons.gd"
+      ],
+      "evidencia": "idem 36",
+      "consulta_em": "2026-12-12T14:45:11+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0403,
+        "candidatos": [
+          "specs/097-o-que-falta-animar/frentes/exterior.md",
+          "game/exterior/north/street_pigeons.gd",
+          "game/exterior/north/street_dog.gd"
+        ],
+        "scores": [
+          0.0403,
+          0.0398,
+          0.0392
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-054",
+      "question": "Concretagem do tabuleiro em construção da ponte, movimento de guindaste de obra, embarcações, ferragens e andaimes na ponte",
+      "category": "direta",
+      "expected_ref": "game/exterior/north/bridge_works.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/north/bridge_works.gd",
+        "game/exterior/north/site_details.gd",
+        "game/exterior/north/north_bridge.gd"
+      ],
+      "evidencia": "vao de fechamento concretado e bomba no tabuleiro",
+      "consulta_em": "2026-12-12T14:45:24+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "game/exterior/north/north_bridge.gd",
+          "game/exterior/north/site_details.gd",
+          "game/exterior/north/bridge_wreck.gd"
+        ],
+        "scores": [
+          0.041,
+          0.0401,
+          0.0373
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-055",
+      "question": "Detalhes para avenida na fresta dos prédios à direita do quarto. Pavimento, faixa, guias, bocas de lobo, sinais e mobiliário da via no corte de Avenida perto da escada externa.",
+      "category": "direta",
+      "expected_ref": "game/exterior/west/avenue_slice.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/west/avenue_slice.gd",
+        "game/exterior/north/street_furniture.gd"
+      ],
+      "evidencia": "AvenueSlice: o pedaco da avenida visto do quarto (asfalto, faixas, calcadao)",
+      "consulta_em": "2026-12-12T14:45:36+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0402,
+        "candidatos": [
+          "game/exterior/east/east_blocks.gd",
+          "game/exterior/west/west_yard.gd",
+          "specs/081-vista-do-quarto/spec.md"
+        ],
+        "scores": [
+          0.0402,
+          0.0384,
+          0.0376
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-056",
+      "question": "Animação reativa das ovelhas do campo medieval, pastagem e pátio do moinho com detalhes do castelo e ambiente",
+      "category": "direta",
+      "expected_ref": "game/props/kitchen/window_break/veil_meadow.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/props/kitchen/window_break/veil_meadow.gd",
+        "game/props/kitchen/window_break/veil_farm_yard.gd",
+        "game/props/kitchen/window_break/veil_farm_life.gd"
+      ],
+      "evidencia": "idem 43",
+      "consulta_em": "2026-12-12T14:45:37+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0405,
+        "candidatos": [
+          "specs/r2611-f27/renovacao.md",
+          "game/props/kitchen/window_break/veil_meadow.gd",
+          "game/props/kitchen/window_break/kitchen_window_state.gd"
+        ],
+        "scores": [
+          0.0405,
+          0.0399,
+          0.0395
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-057",
+      "question": "Aprimorar construção e elementos animados em horários definidos junto à torre ARGUS nas vistas da janela do corredor na orla leste",
+      "category": "direta",
+      "expected_ref": "game/exterior/east/argus_tower.gd",
+      "rotulo": "existe",
+      "caminhos_esperados": [
+        "game/exterior/east/argus_tower.gd",
+        "game/exterior/east/east_blocks.gd",
+        "game/exterior/north/north_far_city.gd"
+      ],
+      "evidencia": "torre ARGUS e orla leste existem",
+      "consulta_em": "2026-12-12T14:45:45+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0405,
+        "candidatos": [
+          "docs/historia/comparacao_com_o_jogo.md",
+          "game/exterior/north/north_far_city.gd",
+          "game/exterior/east/east_blocks.gd"
+        ],
+        "scores": [
+          0.0405,
+          0.0398,
+          0.0397
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-058",
+      "question": "Roda-gigante de parque de diversões na margem do rio, junto dos edifícios da ARGUS na vista leste. Movimento de cabines em aro giratório.",
+      "category": "negativa",
+      "expected_ref": null,
+      "rotulo": "nao_existe",
+      "caminhos_esperados": [],
+      "evidencia": "sem roda-gigante/ferris em game/scripts/specs",
+      "consulta_em": "2026-12-12T14:46:52+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.041,
+        "candidatos": [
+          "game/exterior/north/north_far_city.gd",
+          "docs/prompts/exterior-janelas-chatgpt.md",
+          "docs/tv_content/bridge/BRIDGE-NEWS.md"
+        ],
+        "scores": [
+          0.041,
+          0.041,
+          0.0397
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-059",
+      "question": "Drenagem da ponte. Carro de talhas e guias no bordo do acesso montando tubulação por segmentos em dias sucessivos e teste da geometria.",
+      "category": "negativa",
+      "expected_ref": null,
+      "rotulo": "nao_existe",
+      "caminhos_esperados": [],
+      "evidencia": "drenagem so aparece como vala aberta pela retro em north_site; nada de tubulacao por segmentos/carro de talhas",
+      "consulta_em": "2026-12-12T14:47:04+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.04,
+        "candidatos": [
+          "game/exterior/west/west_moto.gd",
+          "game/exterior/north/signal_cycle.gd",
+          "game/exterior/vehicles/vehicle_loft.gd"
+        ],
+        "scores": [
+          0.04,
+          0.0368,
+          0.0361
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-060",
+      "question": "Quiosque de café no calçadão do rio visto do quarto, toldo e guarda-sóis, balcão que fecha ao fim do dia, mesas de rua, passeio em mosaico português",
+      "category": "inferida",
+      "expected_ref": "game/exterior/north/north_street.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/north/north_street.gd",
+        "game/exterior/west/west_gap_bar.gd",
+        "game/exterior/north/street_furniture.gd"
+      ],
+      "evidencia": "calcadao e bancos existem; quiosque de cafe nao",
+      "consulta_em": "2026-12-12T14:49:55+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0401,
+        "candidatos": [
+          "specs/081-vista-do-quarto/spec.md",
+          "game/exterior/west/west_gap_bar.gd",
+          "docs/prompts/exterior-janelas-chatgpt.md"
+        ],
+        "scores": [
+          0.0401,
+          0.04,
+          0.0379
+        ]
+      }
+    },
+    {
+      "sample_id": "ja-061",
+      "question": "Detalhes de calçadão e mobiliário do bairro, shader de pintura metal e mesas na avenida da janela oeste",
+      "category": "inferida",
+      "expected_ref": "game/exterior/west/avenue_slice.gd",
+      "rotulo": "parcial",
+      "caminhos_esperados": [
+        "game/exterior/west/avenue_slice.gd",
+        "game/exterior/north/street_furniture.gd",
+        "game/exterior/west/west_yard_details.gd"
+      ],
+      "evidencia": "calcadao e mobiliario existem; mesas/shader de pintura metal nao",
+      "consulta_em": "2026-12-12T14:49:56+00:00",
+      "observado": {
+        "veredito": "provavel",
+        "score": 0.0406,
+        "candidatos": [
+          "game/exterior/east/east_blocks.gd",
+          "specs/081-vista-do-quarto/spec.md",
+          "game/exterior/west/west_hill_windows.gd"
+        ],
+        "scores": [
+          0.0406,
+          0.0397,
+          0.0389
+        ]
+      }
+    }
+  ]
+}
