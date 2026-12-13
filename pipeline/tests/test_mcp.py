@@ -292,7 +292,7 @@ def test_contexto_padrao_le_as_variaveis(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.delenv('ESCOLIO_MCP_RAIZ', raising=False)
     monkeypatch.delenv('ESCOLIO_MCP_REGISTRO', raising=False)
     padrao = servidor.contexto_padrao(settings)
-    assert padrao.raiz is None
+    assert padrao.raiz is None and padrao.reavaliador is None
     assert padrao.registro == tmp_path / 'data' / 'mcp' / 'uso.jsonl'
     monkeypatch.setenv('ESCOLIO_MCP_RAIZ', str(tmp_path))
     monkeypatch.setenv('ESCOLIO_MCP_REGISTRO', str(tmp_path / 'u.jsonl'))
@@ -307,6 +307,13 @@ def test_contexto_padrao_le_as_variaveis(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.delenv('ESCOLIO_MCP_RAIZ')
     monkeypatch.setenv('ESCOLIO_MCP_SINONIMOS', str(tmp_path / 'sin.json'))
     assert servidor.contexto_padrao(settings).sinonimos == (frozenset({'vento', 'wind'}),)
+    # ESCOLIO_MCP_REAVALIAR liga o cross-encoder do ja_existe sem mexer no reranker da busca
+    modelos: list[str] = []
+    monkeypatch.setattr('escolio.retrieval.rerank.reranker_from_settings', lambda s: modelos.append(s.rerank_model) or FakeReavaliador({}))
+    monkeypatch.setenv('ESCOLIO_MCP_REAVALIAR', 'BAAI/fake')
+    ligado = servidor.contexto_padrao(settings)
+    assert isinstance(ligado.reavaliador, FakeReavaliador) and ligado.reranker is not None
+    assert modelos == ['', 'BAAI/fake']
 
 
 def test_cli_resumo_e_dataset(tmp_path: Path) -> None:
@@ -499,7 +506,7 @@ def test_veredito_por_limiar() -> None:
 def test_ja_existe_mistura_codigo_e_docs(ctx_codigo: ferramentas.Contexto) -> None:
     resposta = ferramentas.ja_existe(ctx_codigo, 'som de passo conforme o piso')
     candidatos = resposta['candidatos']
-    assert 1 <= len(candidatos) <= 3
+    assert 1 <= len(candidatos) <= ferramentas.CANDIDATOS_JA_EXISTE
     assert candidatos[0]['caminho'] == 'game/audio/footstep_player.gd' and candidatos[0]['origem'] == 'codigo'
     assert resposta['veredito'] in {'provavel', 'talvez'}
     scores = [c['score'] for c in candidatos]
@@ -509,6 +516,58 @@ def test_ja_existe_mistura_codigo_e_docs(ctx_codigo: ferramentas.Contexto) -> No
     assert len({c['caminho'] for c in docs}) == len(docs)
     with pytest.raises(ValueError, match='descrição vazia'):
         ferramentas.ja_existe(ctx_codigo, '')
+
+
+class FakeReavaliador:
+    model_name = 'fake-rerank'
+
+    def __init__(self, pontos: dict[str, float], falha: bool = False) -> None:
+        self.pontos = pontos
+        self.falha = falha
+        self.chamadas: list[tuple[str, list[str]]] = []
+
+    def score(self, query: str, passages: list[str]) -> list[float]:
+        self.chamadas.append((query, passages))
+        if self.falha:
+            raise RuntimeError('modelo indisponível')
+        return [next((v for k, v in self.pontos.items() if k in texto), 0.0) for texto in passages]
+
+
+def test_veredito_por_relevancia() -> None:
+    assert ferramentas._veredito_relevancia(None) == 'nenhum'
+    assert ferramentas._veredito_relevancia(0.002) == 'nenhum'
+    assert ferramentas._veredito_relevancia(ferramentas.LIMIAR_RELEVANCIA_TALVEZ) == 'talvez'
+    assert ferramentas._veredito_relevancia(0.029) == 'talvez'
+    assert ferramentas._veredito_relevancia(ferramentas.LIMIAR_RELEVANCIA_PROVAVEL) == 'provavel'
+
+
+def test_ja_existe_reavaliador_reordena_e_da_o_veredito(ctx_codigo: ferramentas.Contexto) -> None:
+    consulta = 'relógio de pulso do personagem e som de passo conforme o piso'
+    sem = ferramentas.ja_existe(ctx_codigo, consulta)
+    caminhos = [c['caminho'] for c in sem['candidatos']]
+    assert len(caminhos) >= 2 and 'relevancia' not in sem['candidatos'][0]
+    ultimo = sem['candidatos'][-1]['caminho']
+    marca = {'game/audio/footstep_player.gd': 'FootstepPlayer', 'game/ui/wrist_clock.gd': 'WristClock'}.get(ultimo)
+    # o reavaliador gosta só do último do RRF: ele sobe para o 1º lugar e dá o veredito
+    pontos = {marca: 0.9} if marca else {ultimo.split('/')[-1].removesuffix('.md').title(): 0.9}
+    reavaliador = FakeReavaliador(pontos)
+    com = ferramentas.ja_existe(replace(ctx_codigo, reavaliador=reavaliador), consulta)
+    enviada, textos = reavaliador.chamadas[0]
+    assert enviada == consulta
+    assert len(textos) <= ferramentas.POOL_JA_EXISTE and all(len(t) <= ferramentas.TEXTO_REAVALIACAO for t in textos)
+    assert com['candidatos'][0]['caminho'] == ultimo and com['candidatos'][0]['relevancia'] == 0.9
+    assert com['veredito'] == 'provavel'
+    assert all('relevancia' in c for c in com['candidatos'])
+    # nada parecido para o reavaliador: nenhum, mesmo com o RRF alto
+    mudo = ferramentas.ja_existe(replace(ctx_codigo, reavaliador=FakeReavaliador({})), consulta)
+    assert mudo['veredito'] == 'nenhum' and {c['relevancia'] for c in mudo['candidatos']} == {0.0}
+    # reavaliador que falha: volta ao veredito pelo RRF, sem relevância
+    quebrado = ferramentas.ja_existe(replace(ctx_codigo, reavaliador=FakeReavaliador({}, falha=True)), consulta)
+    assert quebrado['veredito'] == sem['veredito'] and 'relevancia' not in quebrado['candidatos'][0]
+    # sem candidatos: não chama o reavaliador
+    vazio = FakeReavaliador({})
+    lexical = ferramentas.Contexto(settings=ctx_codigo.settings, registro=ctx_codigo.registro, reavaliador=vazio)
+    assert ferramentas.ja_existe(lexical, 'zzzxyz qqqwww')['veredito'] == 'nenhum' and vazio.chamadas == []
 
 
 def test_ja_existe_sem_raiz_e_sem_resultado(ctx_codigo: ferramentas.Contexto) -> None:

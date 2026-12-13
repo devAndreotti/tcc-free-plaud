@@ -5,7 +5,8 @@ ESCOLIO_MCP_REGISTRO (arquivo JSONL do uso; padrão `<data_dir>/mcp/uso.jsonl`),
 corpus somadas às instruções, ex.: qual arquivo vence quando dois discordam) e ESCOLIO_MCP_SINONIMOS (JSON de grupos
 de sinônimos para a busca lexical; caminho relativo vale a partir da raiz). ESCOLIO_MCP_SECOES lista, separadas por
 vírgula, subpastas da raiz que a busca também consulta à parte (ex.: `_codigo,.claude/skills`): o que as outras notas
-soterram volta em `outras_pastas`.
+soterram volta em `outras_pastas`. ESCOLIO_MCP_REAVALIAR (nome de um cross-encoder, ex.: `BAAI/bge-reranker-v2-m3`) liga a
+reavaliação do `ja_existe`: reordena os candidatos e dá o veredito pela relevância (carrega ~2 GB; desligado por padrão).
 """
 
 from __future__ import annotations
@@ -32,6 +33,14 @@ INSTRUCOES = (
 )
 
 
+def _reavaliador(settings: Settings):
+    """O cross-encoder do `ja_existe` (ESCOLIO_MCP_REAVALIAR = nome do modelo, ex.: `BAAI/bge-reranker-v2-m3`); vazio desliga."""
+    from escolio.retrieval.rerank import reranker_from_settings
+
+    modelo = os.environ.get('ESCOLIO_MCP_REAVALIAR', '').strip()
+    return reranker_from_settings(settings.model_copy(update={'rerank_model': modelo})) if modelo else None
+
+
 def contexto_padrao(settings: Settings | None = None) -> ferramentas.Contexto:
     from escolio.app.config import get_settings
     from escolio.mcp import ferramentas, sinonimos
@@ -51,6 +60,7 @@ def contexto_padrao(settings: Settings | None = None) -> ferramentas.Contexto:
         embedder=get_embedder(settings.embedding_model, device=settings.embedding_device),
         vector_store=LocalVectorStore(settings.vector_store_dir, collection_name=settings.vector_collection_name),
         reranker=reranker_from_settings(settings),
+        reavaliador=_reavaliador(settings),
         sinonimos=sinonimos.carregar(caminho_sinonimos),
         secoes=tuple(p for p in (parte.strip().strip('/') for parte in os.environ.get('ESCOLIO_MCP_SECOES', '').split(',')) if p),
     )
@@ -130,9 +140,10 @@ def criar_servidor(ctx: ferramentas.Contexto | Callable[[], ferramentas.Contexto
     ) -> dict:
         """CHAME ANTES de criar um script, asset, animação ou classe: diz se o repositório já tem algo parecido.
 
-        `descricao`: o que você ia criar, em uma frase. Devolve até 3 `candidatos` (código e docs, com `caminho`) e um
-        `veredito`: "provavel" (reaproveite ou estenda o candidato), "talvez" (abra e confira) ou "nenhum" (pode criar).
-        O veredito é heurístico: confira o candidato antes de decidir.
+        `descricao`: o que você ia criar, em uma frase. Devolve até 5 `candidatos` (código e docs, com `caminho`; com a
+        reavaliação ligada, também `relevancia` de 0 a 1) e um `veredito`: "provavel" (reaproveite ou estenda o candidato),
+        "talvez" (abra e confira) ou "nenhum" (nada parecido; pode criar). O veredito é heurístico e erra: o 1º candidato
+        é o certo em cerca da metade dos casos, então abra os candidatos antes de decidir.
         """
         from escolio.mcp import ferramentas
 

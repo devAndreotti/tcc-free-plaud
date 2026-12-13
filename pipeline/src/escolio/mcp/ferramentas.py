@@ -37,8 +37,24 @@ ARQUIVO_INDEXACAO = 'ultima-indexacao.json'
 IDADE_AVISO_HORAS = 1.0
 MAX_ITENS_LISTA = 12
 RESUMO_CODIGO = 120
-CANDIDATOS_JA_EXISTE = 3
-# Limiares do `veredito` de `ja_existe`: HEURÍSTICA. Medidos em 12/12/2026 com 61 consultas reais rotuladas
+CANDIDATOS_JA_EXISTE = 5
+# `ja_existe` busca mais candidatos do que devolve e, havendo reavaliador, pontua os melhores com ele.
+POOL_JA_EXISTE = 6
+# Trechos que a busca fatia antes de ficar com um por nota: a profundidade do RRF muda os scores e, com mais trechos, o 1º
+# candidato piorava (top1 20/56 contra 24/56 com 9 trechos, medido em 12/12/2026).
+TRECHOS_JA_EXISTE = 9
+TEXTO_REAVALIACAO = 600
+ESCALA_RRF = 60
+PESO_REAVALIACAO = 2.0
+# Veredito por relevância (cross-encoder `BAAI/bge-reranker-v2-m3`, probabilidade de 0 a 1 do par consulta-nota). Medido
+# em 12/12/2026 nas 61 consultas rotuladas (`data/datasets/ja_existe_memory_apartment`): o 1º candidato reordenado com
+# relevância >= 0,03 é o certo em 19 de 32 casos (59%); abaixo de 0,003 só 4 de 13 (31%), e 2 dos 5 `nao_existe` ficam aí.
+# O 1º certo passou de 24/56 (RRF) para 30/56; o recall@3 ficou em 40/56 e o recall@5 em 42/56. Sem fronteira limpa: `nenhum`
+# não prova que nada existe (7 `parcial` e 4 `existe` também caíram nele, contra 2 `nao_existe`).
+# Heurística calibrada na mesma amostra: confira o candidato antes de decidir.
+LIMIAR_RELEVANCIA_PROVAVEL = 0.03
+LIMIAR_RELEVANCIA_TALVEZ = 0.003
+# Limiares do `veredito` por RRF (sem reavaliador): HEURÍSTICA. Medidos em 12/12/2026 com 61 consultas reais rotuladas
 # (`data/datasets/ja_existe_memory_apartment`): os 61 vereditos saíram `provavel` (o 1º candidato pontua 0,0307 a 0,0410),
 # 34 existe / 22 parcial / 5 nao_existe; a AUC do score do 1º para separar nao_existe é 0,50 e o recall@3 é 40/56. Nenhum
 # limiar novo separa essas classes (nao_existe vai de 0,0346 a 0,0410, dentro da faixa de existe), então os valores
@@ -64,6 +80,8 @@ class Contexto:
     embedder: Embedder | None = None
     vector_store: LocalVectorStore | None = None
     reranker: Reranker | None = None
+    # Pontua (consulta, nota) só para o `ja_existe`: reordena os candidatos e dá o veredito. Opcional (ESCOLIO_MCP_REAVALIAR).
+    reavaliador: Reranker | None = None
     sinonimos: sinonimos.Grupos = ()
     # Subpastas (relativas à raiz) buscadas também à parte, para o que as outras notas soterram: o catálogo de
     # classes, as skills. Cada uma devolve até NOTAS_POR_SECAO notas em `outras_pastas`, sem repetir as de `trechos`.
@@ -262,7 +280,9 @@ def _item_codigo(nota, hit) -> dict:
     return item
 
 
-def _codigo(ctx: Contexto, connection, consulta: str, tipo: str | None, limite: int) -> list[tuple[str, dict]]:
+def _codigo(
+    ctx: Contexto, connection, consulta: str, tipo: str | None, limite: int, trechos: int | None = None
+) -> list[tuple[str, dict]]:
     """Os melhores itens do catálogo `_codigo/` para a consulta: [(note_id, item)]."""
     if ctx.raiz is None:
         raise ValueError('achar_codigo precisa de ESCOLIO_MCP_RAIZ (a raiz do repositório indexado)')
@@ -273,7 +293,7 @@ def _codigo(ctx: Contexto, connection, consulta: str, tipo: str | None, limite: 
         sufixo = _SUFIXO_TIPO[tipo]
         linhas = connection.execute('SELECT note_id, source_path FROM notes').fetchall()
         escopo &= {str(r['note_id']) for r in linhas if str(r['source_path']).endswith(sufixo)}
-    hits = _recuperar(ctx, connection, consulta, limite, frozenset(escopo))
+    hits = _recuperar(ctx, connection, consulta, limite, frozenset(escopo), trechos)
     notas = get_notes_by_id(connection, [hit.chunk.note_id for hit in hits])
     return [(hit.chunk.note_id, _item_codigo(notas[hit.chunk.note_id], hit)) for hit in hits if hit.chunk.note_id in notas]
 
@@ -323,6 +343,28 @@ def _veredito(score: float | None, hibrido: bool) -> str:
     return 'provavel' if score >= LIMIAR_PROVAVEL else 'talvez'
 
 
+def _veredito_relevancia(relevancia: float | None) -> str:
+    if relevancia is None or relevancia < LIMIAR_RELEVANCIA_TALVEZ:
+        return 'nenhum'
+    return 'provavel' if relevancia >= LIMIAR_RELEVANCIA_PROVAVEL else 'talvez'
+
+
+def _reavaliar(ctx: Contexto, descricao: str, candidatos: list[tuple[str, dict]], notas: dict) -> bool:
+    """Põe `relevancia` nos melhores candidatos e os reordena; False se não há reavaliador ou ele falhou."""
+    if ctx.reavaliador is None or not candidatos:
+        return False
+    pool = candidatos[:POOL_JA_EXISTE]
+    try:
+        pontos = ctx.reavaliador.score(descricao, [notas[n].normalized_text[:TEXTO_REAVALIACAO] for n, _ in pool])
+    except Exception:
+        return False
+    for (_, candidato), ponto in zip(pool, pontos, strict=True):
+        candidato['relevancia'] = round(ponto, 4)
+    pool.sort(key=lambda par: par[1]['score'] * ESCALA_RRF + PESO_REAVALIACAO * par[1]['relevancia'], reverse=True)
+    candidatos[:POOL_JA_EXISTE] = pool
+    return True
+
+
 def ja_existe(
     ctx: Contexto, descricao: str, busca_anterior_util: bool | None = None, busca_anterior_id: str | None = None
 ) -> dict:
@@ -331,9 +373,9 @@ def ja_existe(
     _feedback(ctx, busca_anterior_id, busca_anterior_util)
     connection = init_sqlite(ctx.settings.sqlite_path)
     try:
-        codigo = _codigo(ctx, connection, descricao, None, CANDIDATOS_JA_EXISTE) if ctx.raiz is not None else []
-        gerais = _recuperar(ctx, connection, descricao, CANDIDATOS_JA_EXISTE, None)
-        notas = get_notes_by_id(connection, [hit.chunk.note_id for hit in gerais])
+        codigo = _codigo(ctx, connection, descricao, None, POOL_JA_EXISTE, TRECHOS_JA_EXISTE) if ctx.raiz is not None else []
+        gerais = _recuperar(ctx, connection, descricao, POOL_JA_EXISTE, None, TRECHOS_JA_EXISTE)
+        notas = get_notes_by_id(connection, [hit.chunk.note_id for hit in gerais] + [n for n, _ in codigo])
     finally:
         connection.close()
     candidatos: dict[str, dict] = {}
@@ -349,12 +391,18 @@ def ja_existe(
             'nome': nota.title,
             'score': round(hit.score, 4),
         }
-    melhores = sorted(candidatos.items(), key=lambda par: par[1]['score'], reverse=True)[:CANDIDATOS_JA_EXISTE]
+    ordenados = sorted(candidatos.items(), key=lambda par: par[1]['score'], reverse=True)
+    reavaliado = _reavaliar(ctx, descricao, ordenados, notas)
+    melhores = ordenados[:CANDIDATOS_JA_EXISTE]
     busca_id = _registrar_busca(ctx, 'ja_existe', descricao, [n for n, _ in melhores], [c['caminho'] for _, c in melhores])
+    if reavaliado:
+        veredito = _veredito_relevancia(melhores[0][1]['relevancia'])
+    else:
+        veredito = _veredito(melhores[0][1]['score'] if melhores else None, ctx.embedder is not None)
     return {
         'busca_id': busca_id,
         'indice': indice(ctx),
-        'veredito': _veredito(melhores[0][1]['score'] if melhores else None, ctx.embedder is not None),
+        'veredito': veredito,
         'candidatos': [c for _, c in melhores],
     }
 
